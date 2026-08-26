@@ -1,13 +1,7 @@
-import frappePreset from 'frappe-ui/tailwind'
-
+/** Tailwind is present for utility classes only; the design system lives in
+ *  src/design/tokens.css so both themes are defined in one place. */
 export default {
-  presets: [frappePreset],
-  content: [
-    './index.html',
-    './src/**/*.{vue,ts}',
-    './node_modules/frappe-ui/src/**/*.{vue,js,ts}',
-  ],
-  theme: {
-    extend: {},
-  },
+  content: ['./index.html', './src/**/*.{vue,ts}'],
+  theme: { extend: {} },
+  plugins: [],
 }

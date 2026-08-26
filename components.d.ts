@@ -8,9 +8,14 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
-    OfferTypeWorkspace: typeof import('./src/components/OfferTypeWorkspace.vue')['default']
+    Btn: typeof import('./src/components/ui/Btn.vue')['default']
+    Chip: typeof import('./src/components/ui/Chip.vue')['default']
+    Empty: typeof import('./src/components/ui/Empty.vue')['default']
+    Identifier: typeof import('./src/components/ui/Identifier.vue')['default']
+    ImpactPreview: typeof import('./src/components/ui/ImpactPreview.vue')['default']
+    Panel: typeof import('./src/components/ui/Panel.vue')['default']
+    ProvenanceLayer: typeof import('./src/components/ui/ProvenanceLayer.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
-    UiButton: typeof import('./src/components/UiButton.vue')['default']
   }
 }
