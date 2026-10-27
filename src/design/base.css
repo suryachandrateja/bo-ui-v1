@@ -86,7 +86,12 @@ a {
 }
 
 ::selection {
-  background: var(--layer-type-wash);
+  background: var(--accent-wash);
+}
+
+::placeholder {
+  color: var(--ink-faint);
+  opacity: 1;
 }
 
 /* Scrollbars, quietly themed. A bright default scrollbar in a dark surface is

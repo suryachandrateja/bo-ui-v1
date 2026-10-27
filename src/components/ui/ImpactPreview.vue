@@ -15,9 +15,9 @@ const props = defineProps<{ report: ImpactReport | null; loading?: boolean }>()
 
 const ORDER = { block: 0, warn: 1, info: 2 } as const
 const DECISION_COPY = {
-  allow: 'Nothing downstream is affected.',
-  warn: 'Affected objects exist. The change does not alter what they currently resolve.',
-  block: 'This change cannot proceed as proposed.',
+  allow: 'No connected items will be affected.',
+  warn: 'Connected items may be affected. Review the details before continuing.',
+  block: 'This change needs attention before it can be applied.',
 } as const
 
 const sorted = () => [...(props.report?.findings ?? [])].sort((a, b) => ORDER[a.severity] - ORDER[b.severity])
@@ -25,7 +25,7 @@ const sorted = () => [...(props.report?.findings ?? [])].sort((a, b) => ORDER[a.
 
 <template>
   <div class="impact">
-    <p v-if="loading" class="impact__loading">Computing impact…</p>
+    <p v-if="loading" class="impact__loading">Checking connected items…</p>
 
     <template v-else-if="report">
       <div class="impact__decision" :class="`impact__decision--${report.decision}`">
@@ -45,7 +45,7 @@ const sorted = () => [...(props.report?.findings ?? [])].sort((a, b) => ORDER[a.
           </div>
         </li>
       </ul>
-      <p v-else class="impact__clear">No downstream objects, relationships or drafts touched.</p>
+      <p v-else class="impact__clear">No connected items or in-progress changes are affected.</p>
     </template>
   </div>
 </template>

@@ -4,7 +4,15 @@ import { command, list, query } from './client'
 
 const NS = 'banking_dashboard'
 
-export type Kind = { name: string; kind_name: string; enabled: 0 | 1; description?: string }
+export type Kind = {
+  name: string
+  kind_name: string
+  enabled: boolean
+  description?: string | null
+  is_provisioned: boolean
+  definition_state: 'Draft' | 'Published'
+  modified: string
+}
 
 export type ObjectTypeRow = {
   name: string
@@ -14,6 +22,33 @@ export type ObjectTypeRow = {
   generated_doctype?: string | null
   published_revision?: string | null
   modified: string
+}
+
+export type ObjectTypeFieldDefinition = {
+  field_id: string
+  friendly_name: string
+  label: string
+  field_key: string
+  data_type: string
+  options?: string | null
+  required: boolean
+}
+
+export type ObjectTypeGroupDefinition = {
+  group_id: string
+  friendly_name: string
+  database_name: string
+  instructions?: string | null
+  repeatable: boolean
+  fields: ObjectTypeFieldDefinition[]
+}
+
+export type ObjectTypeAggregate = ObjectTypeRow & {
+  type_code: string
+  default_code_prefix?: string | null
+  group_count: number
+  field_count: number
+  groups: ObjectTypeGroupDefinition[]
 }
 
 export type NodeRow = {
@@ -32,10 +67,19 @@ export type NodeRow = {
 
 export type ContractField = {
   field_key: string
+  field_id: string
   label: string
   data_type: string
+  options?: string | null
   required: boolean
   enabled: boolean
+  unique_identifier: boolean
+  instructions?: string | null
+  display_order: number
+  group_key?: string | null
+  group_label?: string | null
+  group_instructions?: string | null
+  group_display_order: number
   repeatable: boolean
   source_layer: 'kind' | 'type' | 'object'
   overridden_by: string[]
@@ -44,20 +88,50 @@ export type ContractField = {
 export type ContentRevisionRow = {
   name: string
   revision_number: number
+  business_version: number
   content_state: 'Draft' | 'Published'
+  governance_state: 'Draft' | 'Approved' | 'Scheduled' | 'Active' | 'Superseded' | 'Withdrawn'
   type_revision: string
   base_revision?: string | null
+  activation_base_revision?: string | null
+  change_set?: string | null
   content_checksum?: string
+  dependency_checksum?: string
   published_at?: string | null
   published_by?: string | null
+  scheduled_for?: string | null
+  activated_at?: string | null
+  activated_by?: string | null
+}
+
+export type ContentRevisionListRow = ContentRevisionRow & {
+  node: string
+  object_type: string
+  modified: string
 }
 
 export type ContentView = {
   node: string
-  published: { revision: string; content: Record<string, unknown>; checksum: string } | null
-  draft: { revision: string; content: Record<string, unknown>; checksum: string } | null
+  object_type: string
+  object_type_label: string
+  type_revision: string
+  published: RevisionContent | null
+  pending: RevisionContent | null
+  draft: RevisionContent | null
   contract: ContractField[]
   history: ContentRevisionRow[]
+}
+
+export type RevisionContent = {
+  revision: string
+  revision_number: number
+  business_version: number
+  governance_state: ContentRevisionRow['governance_state']
+  base_revision?: string | null
+  activation_base_revision?: string | null
+  scheduled_for?: string | null
+  content: Record<string, unknown>
+  checksum: string
 }
 
 export type ImpactFinding = {
@@ -95,6 +169,96 @@ export type EdgeView = {
   qualifier?: string | null
   effective_from?: string | null
   effective_to?: string | null
+  version_behavior?: 'Reference' | 'Versioned Dependency'
+  dependent_endpoint?: 'Source' | 'Target' | null
+  dependent_revision?: string | null
+  provider_revision?: string | null
+}
+
+export type ConnectionRow = {
+  link: string
+  link_definition: string
+  connection_name: string
+  relationship: string
+  source: string
+  source_name: string
+  source_kind: string
+  source_type: string
+  target: string
+  target_name: string
+  target_kind: string
+  target_type: string
+  qualifier?: string | null
+  qualifier_name?: string | null
+  effective_from?: string | null
+  effective_to?: string | null
+  version_behavior?: 'Reference' | 'Versioned Dependency'
+  dependent_endpoint?: 'Source' | 'Target' | null
+  dependent_revision?: string | null
+  provider_revision?: string | null
+}
+
+export type AccessCapability = 'read' | 'author' | 'publish' | 'govern'
+export type AccessScope = 'Deployment' | 'Object Kind' | 'Object Type'
+
+export type AccessUserRow = {
+  user: string
+  display_name: string
+  enabled: boolean
+  user_type: string
+  capabilities: AccessCapability[]
+  sources: string[]
+  scopes: string[]
+}
+
+export type IdentityType = 'Person' | 'Managed Agent' | 'Service Account'
+
+export type IdentityAccessGrant = {
+  grant_id: string
+  capability: AccessCapability
+  scope: AccessScope
+  object_kind?: string | null
+  object_kind_label?: string | null
+  object_type?: string | null
+  object_type_label?: string | null
+}
+
+export type IdentityRow = {
+  identity_id: string
+  identity_type: IdentityType
+  display_name: string
+  identifier: string
+  enabled: boolean
+  source: 'Frappe' | 'Ledger'
+  system_user?: string | null
+  email?: string | null
+  department?: string | null
+  purpose?: string | null
+  accountable_user?: string | null
+  owning_team?: string | null
+  owner_or_team?: string | null
+  last_activity?: string | null
+  created_at: string
+  modified_at: string
+  capabilities: AccessCapability[]
+  access_sources: string[]
+  scopes: string[]
+  access_grants?: IdentityAccessGrant[]
+}
+
+export type CreateIdentityInput = {
+  identity_type: IdentityType
+  display_name: string
+  email?: string
+  department?: string
+  purpose?: string
+  accountable_user?: string
+  owning_team?: string
+}
+
+export type LinkSearchOption = {
+  value: string
+  description?: string | null
 }
 
 export type LinkDefinitionRow = {
@@ -105,15 +269,93 @@ export type LinkDefinitionRow = {
   definition_state: 'Draft' | 'Published'
   generated_doctype?: string | null
   enabled: 0 | 1
+  version_behavior: 'Reference' | 'Versioned Dependency'
+  dependent_endpoint?: 'Source' | 'Target' | null
+  adoption_policy: 'Manual'
+  cascade_allowed: 0 | 1
+}
+
+export type LinkDefinitionDraft = {
+  link_definition: string
+  draft_revision: string
+  preset: string
+  bounds: Record<string, number | null>
+}
+
+export type PublishedLinkDefinition = {
+  link_definition: string
+  published_revision: string
+  generated_doctype: string
+}
+
+export type DependencyRow = {
+  name: string
+  owner_revision: string
+  owner_is_draft: boolean
+  dependent_node: string
+  link_definition: string
+  definition_revision: string
+  link_record: string
+  dependent_endpoint: 'Source' | 'Target'
+  provider_node: string
+  provider_name: string
+  provider_kind?: string | null
+  provider_revision: string
+  pinned_revision_number: number
+  pinned_business_version: number
+  pinned_state: ContentRevisionRow['governance_state']
+  available_revision?: string | null
+  available_revision_number?: number | null
+  available_business_version?: number | null
+  update_available: boolean
+  cascade_allowed: boolean
+  effective_from?: string | null
+  effective_to?: string | null
+}
+
+export type DependencyView = {
+  node: string
+  owner_revision?: string | null
+  is_draft: boolean
+  items: DependencyRow[]
+}
+
+export type ChangeSetItem = {
+  name: string
+  item_type: 'Root' | 'Dependent'
+  node: string
+  node_name: string
+  included: boolean
+  draft_revision?: string | null
+  base_revision?: string | null
+  dependency_snapshot?: string | null
+  provider_node?: string | null
+  from_revision?: string | null
+  to_revision: string
+  item_state: 'Proposed' | 'Prepared' | 'Approved' | 'Activated' | 'Skipped' | 'Conflict'
+  conflict_message?: string | null
+}
+
+export type ChangeSet = {
+  name: string
+  title: string
+  reason?: string | null
+  state: 'Draft' | 'Prepared' | 'Approved' | 'Scheduled' | 'Active' | 'Failed' | 'Withdrawn'
+  root_node: string
+  root_name: string
+  target_revision: string
+  scheduled_for?: string | null
+  approved_at?: string | null
+  approved_by?: string | null
+  activated_at?: string | null
+  activated_by?: string | null
+  modified: string
+  items: ChangeSetItem[]
 }
 
 /* ---------- reads ---------- */
 
-export const listKinds = () =>
-  list<Kind>('BankObjectKind', {
-    fields: ['name', 'kind_name', 'enabled', 'description'],
-    orderBy: 'name asc',
-  })
+export const listKinds = () => query<Kind[]>(`${NS}.object_kind_api.list_object_kinds`)
 
 export const listObjectTypes = () =>
   list<ObjectTypeRow>('BankObjectType', {
@@ -143,6 +385,7 @@ export const listNodes = () =>
       'effective_to',
       'modified',
     ],
+    orderBy: 'modified desc',
   })
 
 export const listLinkDefinitions = () =>
@@ -155,23 +398,91 @@ export const listLinkDefinitions = () =>
       'definition_state',
       'generated_doctype',
       'enabled',
+      'version_behavior',
+      'dependent_endpoint',
+      'adoption_policy',
+      'cascade_allowed',
     ],
     orderBy: 'name asc',
   })
 
-export const listOpenDrafts = () =>
-  list<ContentRevisionRow & { node: string; object_type: string; modified: string }>(
-    'BankObjectContentRevision',
-    {
-      fields: ['name', 'node', 'object_type', 'revision_number', 'content_state', 'modified'],
-      filters: { content_state: 'Draft' },
-    },
-  )
+export const listContentRevisions = () =>
+  list<ContentRevisionListRow>('BankObjectContentRevision', {
+    fields: [
+      'name',
+      'node',
+      'object_type',
+      'revision_number',
+      'business_version',
+      'content_state',
+      'governance_state',
+      'type_revision',
+      'base_revision',
+      'activation_base_revision',
+      'change_set',
+      'content_checksum',
+      'dependency_checksum',
+      'published_at',
+      'published_by',
+      'scheduled_for',
+      'activated_at',
+      'activated_by',
+      'modified',
+    ],
+    orderBy: 'node asc, revision_number desc',
+  })
 
 export const getContent = (node: string) => query<ContentView>(`${NS}.api.content.get_content`, { node })
 
 export const traverse = (node: string) =>
   query<{ node: string; outbound: EdgeView[]; inbound: EdgeView[] }>(`${NS}.api.link.traverse`, { node })
+
+export const listConnections = () => query<ConnectionRow[]>(`${NS}.api.link.list_connections`)
+
+export const getDependencies = (node: string) =>
+  query<DependencyView>(`${NS}.api.versioning.get_dependencies`, { node })
+
+export const listChangeSets = () => query<ChangeSet[]>(`${NS}.api.versioning.list_change_sets`)
+
+export const getChangeSet = (name: string) =>
+  query<ChangeSet>(`${NS}.api.versioning.get_change_set`, { name })
+
+export const listAccessUsers = () => query<AccessUserRow[]>(`${NS}.api.governance.list_access_users`)
+
+export const listIdentities = () => query<IdentityRow[]>(`${NS}.api.identity.list_identities`)
+
+export const getIdentity = (identityId: string) =>
+  query<IdentityRow>(`${NS}.api.identity.get_identity`, { identity_id: identityId })
+
+export const createIdentity = (input: CreateIdentityInput) =>
+  command<IdentityRow>(`${NS}.api.identity.create_identity`, input)
+
+export const setIdentityEnabled = (identityId: string, enabled: boolean) =>
+  command<IdentityRow>(`${NS}.api.identity.set_identity_enabled`, {
+    identity_id: identityId,
+    enabled,
+  })
+
+export const grantIdentityAccess = (input: {
+  identity_id: string
+  capability: AccessCapability
+  scope: AccessScope
+  object_kind?: string
+  object_type?: string
+}) => command<IdentityRow>(`${NS}.api.identity.grant_identity_access`, input)
+
+export const revokeIdentityAccess = (identityId: string, grantId: string) =>
+  command<IdentityRow>(`${NS}.api.identity.revoke_identity_access`, {
+    identity_id: identityId,
+    grant_id: grantId,
+  })
+
+export const searchLinkedRecords = (doctype: string, text = '') =>
+  query<LinkSearchOption[]>('frappe.desk.search.search_link', {
+    doctype,
+    txt: text,
+    page_length: 40,
+  })
 
 export const previewImpact = (operation: string, subject: string) =>
   query<ImpactReport>(`${NS}.api.governance.preview_impact`, { operation, subject })
@@ -179,6 +490,70 @@ export const previewImpact = (operation: string, subject: string) =>
 export const myCapabilities = () => query<Capabilities>(`${NS}.api.governance.my_capabilities`)
 
 /* ---------- commands ---------- */
+
+export const createObjectKind = (input: {
+  kind_code: string
+  kind_name: string
+  description?: string
+  enabled?: boolean
+}) => command<Kind>(`${NS}.object_kind_api.create_object_kind`, input)
+
+export const createObjectType = (input: {
+  object_kind: string
+  type_code: string
+  type_name: string
+  default_code_prefix?: string
+}) => command<ObjectTypeAggregate>(`${NS}.object_type_api.create_object_type`, input)
+
+export const createObjectTypeGroup = (input: {
+  object_kind: string
+  name: string
+  expected_modified: string
+  friendly_name: string
+  database_name: string
+  instructions?: string
+  repeatable?: boolean
+}) => command<ObjectTypeAggregate>(`${NS}.object_type_api.create_group`, input)
+
+export const createObjectTypeField = (input: {
+  object_kind: string
+  name: string
+  expected_modified: string
+  group_id: string
+  friendly_name: string
+  field_key: string
+  data_type: string
+  options?: string
+  instructions?: string
+  required?: boolean
+}) => command<ObjectTypeAggregate>(`${NS}.object_type_api.create_field`, {
+  ...input,
+  source_type: 'Manual',
+})
+
+export const publishObjectType = (object_kind: string, name: string, expected_modified: string) =>
+  command<ObjectTypeAggregate>(`${NS}.object_type_api.publish_object_type`, {
+    object_kind,
+    name,
+    expected_modified,
+  })
+
+export const defineLink = (input: {
+  link_code: string
+  link_name: string
+  forward_label: string
+  inverse_label: string
+  source_kinds: string[]
+  target_kinds: string[]
+  preset: '1:1' | '1:N' | 'N:1' | 'N:N'
+  version_behavior: 'Reference' | 'Versioned Dependency'
+  dependent_endpoint?: 'Source' | 'Target'
+  adoption_policy?: 'Manual'
+  cascade_allowed?: boolean
+}) => command<LinkDefinitionDraft>(`${NS}.api.link.define_link`, input)
+
+export const publishLinkDefinition = (link_code: string) =>
+  command<PublishedLinkDefinition>(`${NS}.api.link.publish_link_definition`, { link_code })
 
 export const createNamedObject = (input: {
   object_type: string
@@ -201,3 +576,51 @@ export const publishContent = (node: string) =>
     `${NS}.api.content.publish_content`,
     { node },
   )
+
+export const approveContent = (
+  node: string,
+  input: { business_version?: number; scheduled_for?: string } = {},
+) =>
+  command<{
+    revision: string
+    revision_number: number
+    business_version: number
+    governance_state: ContentRevisionRow['governance_state']
+  }>(`${NS}.api.content.approve_content`, { node, ...input })
+
+export const activateContent = (node: string, revision: string) =>
+  command<{ revision: string; governance_state: ContentRevisionRow['governance_state'] }>(
+    `${NS}.api.content.activate_content`,
+    { node, revision },
+  )
+
+export const withdrawContent = (revision: string) =>
+  command<{ revision: string; governance_state: ContentRevisionRow['governance_state'] }>(
+    `${NS}.api.content.withdraw_content`,
+    { revision },
+  )
+
+export const adoptDependency = (node: string, dependency: string, provider_revision: string) =>
+  command<{ draft_revision: string; dependency: string; provider_revision: string }>(
+    `${NS}.api.versioning.adopt_dependency`,
+    { node, dependency, provider_revision },
+  )
+
+export const createChangeSet = (input: {
+  root_node: string
+  target_revision: string
+  title?: string
+  reason?: string
+}) => command<ChangeSet>(`${NS}.api.versioning.create_change_set`, input)
+
+export const setChangeSetItem = (name: string, item: string, included: boolean) =>
+  command<ChangeSet>(`${NS}.api.versioning.set_change_set_item`, { name, item, included })
+
+export const prepareChangeSet = (name: string) =>
+  command<ChangeSet>(`${NS}.api.versioning.prepare_change_set`, { name })
+
+export const approveChangeSet = (name: string, scheduled_for?: string) =>
+  command<ChangeSet>(`${NS}.api.versioning.approve_change_set`, { name, scheduled_for })
+
+export const activateChangeSet = (name: string) =>
+  command<ChangeSet>(`${NS}.api.versioning.activate_change_set`, { name })

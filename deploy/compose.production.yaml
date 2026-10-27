@@ -1,0 +1,45 @@
+services:
+  frontend:
+    networks:
+      default:
+        aliases:
+          - frappe-frontend
+
+  ledger-ui:
+    image: ${LEDGER_UI_IMAGE:-ledger-ui}:${LEDGER_UI_TAG:-0.2.0}
+    pull_policy: never
+    restart: unless-stopped
+    depends_on:
+      - frontend
+    networks:
+      - default
+    labels:
+      - traefik.enable=true
+      - traefik.http.services.ledger-ui.loadbalancer.server.port=8080
+      - traefik.http.routers.ledger-ui.entrypoints=websecure
+      - traefik.http.routers.ledger-ui.tls.certresolver=main-resolver
+      - traefik.http.routers.ledger-ui.rule=Host(`${LEDGER_HOST:?LEDGER_HOST not set}`)
+
+  proxy:
+    image: traefik:v3.6
+    restart: unless-stopped
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      - --entrypoints.websecure.address=:443
+      - --certificatesResolvers.main-resolver.acme.httpChallenge=true
+      - --certificatesResolvers.main-resolver.acme.httpChallenge.entrypoint=web
+      - --certificatesResolvers.main-resolver.acme.email=${LETSENCRYPT_EMAIL:?LETSENCRYPT_EMAIL not set}
+      - --certificatesResolvers.main-resolver.acme.storage=/letsencrypt/acme.json
+    ports:
+      - 80:80
+      - 443:443
+    volumes:
+      - cert-data:/letsencrypt
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+volumes:
+  cert-data:

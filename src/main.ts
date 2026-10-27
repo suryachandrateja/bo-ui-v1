@@ -4,5 +4,6 @@ import { createPinia } from 'pinia'
 import App from './App.vue'
 import { router } from './router'
 import './design/base.css'
+import './views/library/library.css'
 
 createApp(App).use(createPinia()).use(router).mount('#app')

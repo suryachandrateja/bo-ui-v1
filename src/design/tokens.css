@@ -1,5 +1,5 @@
 /*
- * Design tokens for the control plane.
+ * Design tokens for the marketing workspace.
  *
  * Built around what this product actually shows: stable identifiers, version
  * coordinates, provenance across three layers, and governed decisions. Those
@@ -27,6 +27,16 @@
   --rule: #e4e6ed;
   --rule-strong: #c9cdd9;
 
+  /* The business-facing brand layer. Deep blue-green conveys trust; teal is
+     reserved for navigation, focus, and the primary action. */
+  --brand: #173f4f;
+  --accent: #087f73;
+  --accent-strong: #066b62;
+  --accent-wash: #e9f5f3;
+  --accent-soft: #b9ded8;
+  --warm: #9a4a1a;
+  --warm-wash: #fff3e8;
+
   /* Precedence, encoded. Deepest is the inherited baseline; lightest is the
      value in force. Used ONLY for Kind < Type < Object. */
   --layer-kind: #1e3a6e;
@@ -53,7 +63,7 @@
   --state-published: #1f6d4a;
   --state-published-wash: #edf7f1;
 
-  --focus: #3d62b5;
+  --focus: #087f73;
 
   --shadow-sm: 0 1px 2px rgba(20, 22, 28, 0.05);
   --shadow: 0 1px 2px rgba(20, 22, 28, 0.04), 0 6px 18px rgba(20, 22, 28, 0.06);
@@ -86,6 +96,14 @@
     --rule: #262b36;
     --rule-strong: #3a4150;
 
+    --brand: #204f60;
+    --accent: #5ccbbd;
+    --accent-strong: #82ded3;
+    --accent-wash: #122725;
+    --accent-soft: #27524d;
+    --warm: #e4a06c;
+    --warm-wash: #2a1c13;
+
     --layer-kind: #6e8fd8;
     --layer-type: #92aee8;
     --layer-object: #c0d0f2;
@@ -108,7 +126,7 @@
     --state-published: #63c894;
     --state-published-wash: #10201a;
 
-    --focus: #92aee8;
+    --focus: #5ccbbd;
 
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 6px 18px rgba(0, 0, 0, 0.4);
@@ -129,6 +147,14 @@
   --ink-faint: #6e7689;
   --rule: #262b36;
   --rule-strong: #3a4150;
+
+  --brand: #204f60;
+  --accent: #5ccbbd;
+  --accent-strong: #82ded3;
+  --accent-wash: #122725;
+  --accent-soft: #27524d;
+  --warm: #e4a06c;
+  --warm-wash: #2a1c13;
 
   --layer-kind: #6e8fd8;
   --layer-type: #92aee8;
@@ -152,7 +178,7 @@
   --state-published: #63c894;
   --state-published-wash: #10201a;
 
-  --focus: #92aee8;
+  --focus: #5ccbbd;
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 6px 18px rgba(0, 0, 0, 0.4);

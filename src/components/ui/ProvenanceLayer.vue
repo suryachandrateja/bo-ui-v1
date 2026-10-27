@@ -15,7 +15,11 @@ const props = defineProps<{
   overriddenBy?: string[]
 }>()
 
-const LABEL: Record<string, string> = { kind: 'Kind', type: 'Type', object: 'Object' }
+const LABEL: Record<string, string> = {
+  kind: 'Collection',
+  type: 'Template',
+  object: 'This item',
+}
 
 const chain = [props.sourceLayer, ...(props.overriddenBy ?? [])] as ('kind' | 'type' | 'object')[]
 </script>
@@ -30,7 +34,7 @@ const chain = [props.sourceLayer, ...(props.overriddenBy ?? [])] as ('kind' | 't
     >
       {{ LABEL[layer] }}
     </span>
-    <span v-if="chain.length > 1" class="prov__note">overridden</span>
+    <span v-if="chain.length > 1" class="prov__note">customized</span>
   </span>
 </template>
 

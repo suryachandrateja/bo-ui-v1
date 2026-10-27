@@ -1,7 +1,7 @@
 {
   "name": "test-project-ui",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,8 +11,9 @@
   "dependencies": {
     "frappe-ui": "^0.1.278",
     "pinia": "^4.0.3",
+    "reka-ui": "^2.10.3",
     "vue": "^3.5.40",
-    "vue-router": "^5.2.0"
+    "vue-router": "^4.6.4"
   },
   "devDependencies": {
     "@types/node": "^24.13.3",

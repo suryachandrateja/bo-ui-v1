@@ -1,0 +1,185 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import { RouterLink } from 'vue-router'
+
+import Btn from '../../components/ui/Btn.vue'
+import Chip from '../../components/ui/Chip.vue'
+import Panel from '../../components/ui/Panel.vue'
+import * as api from '../../lib/api'
+
+const props = defineProps<{ changeSetId: string }>()
+const changeSet = ref<api.ChangeSet | null>(null)
+const loading = ref(true)
+const working = ref('')
+const error = ref('')
+const notice = ref('')
+const scheduledFor = ref('')
+
+const includedCount = computed(() => changeSet.value?.items.filter((item) => item.included).length ?? 0)
+
+function tone(state: api.ChangeSet['state']) {
+  if (state === 'Active') return 'published' as const
+  if (state === 'Approved') return 'allow' as const
+  if (state === 'Scheduled' || state === 'Prepared') return 'warn' as const
+  if (state === 'Failed' || state === 'Withdrawn') return 'block' as const
+  return 'draft' as const
+}
+
+async function load() {
+  loading.value = true
+  error.value = ''
+  try {
+    changeSet.value = await api.getChangeSet(props.changeSetId)
+    if (changeSet.value.scheduled_for) {
+      scheduledFor.value = String(changeSet.value.scheduled_for).replace(' ', 'T').slice(0, 16)
+    }
+  } catch (caught) {
+    error.value = caught instanceof Error ? caught.message : 'We could not load this change set.'
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(load)
+watch(() => props.changeSetId, load)
+
+async function run(name: string, action: () => Promise<api.ChangeSet>, success: string) {
+  working.value = name
+  error.value = ''
+  notice.value = ''
+  try {
+    changeSet.value = await action()
+    notice.value = success
+  } catch (caught) {
+    error.value = caught instanceof Error ? caught.message : 'The change set could not be updated.'
+  } finally {
+    working.value = ''
+  }
+}
+
+function toggle(item: api.ChangeSetItem) {
+  if (!changeSet.value || item.item_type === 'Root') return
+  return run(
+    item.name,
+    () => api.setChangeSetItem(changeSet.value!.name, item.name, !item.included),
+    'Included items updated.',
+  )
+}
+
+function prepare() {
+  return run('prepare', () => api.prepareChangeSet(props.changeSetId), 'Dependent drafts were prepared and pinned.')
+}
+
+function approve() {
+  const schedule = scheduledFor.value ? scheduledFor.value.replace('T', ' ') : undefined
+  return run(
+    'approve',
+    () => api.approveChangeSet(props.changeSetId, schedule),
+    schedule ? 'The change set was approved and scheduled.' : 'The change set was approved.',
+  )
+}
+
+function activate() {
+  return run('activate', () => api.activateChangeSet(props.changeSetId), 'All included revisions are now active.')
+}
+</script>
+
+<template>
+  <section class="change-set" aria-labelledby="change-set-heading">
+    <header class="change-set__head">
+      <div>
+        <RouterLink :to="{ name: 'library.change-sets' }" class="library-back">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12.5 4-6 6 6 6" /></svg>
+          Change sets
+        </RouterLink>
+        <h1 id="change-set-heading">{{ changeSet?.title || 'Change set' }}</h1>
+        <p v-if="changeSet?.reason">{{ changeSet.reason }}</p>
+      </div>
+      <Chip v-if="changeSet" :tone="tone(changeSet.state)">{{ changeSet.state }}</Chip>
+    </header>
+
+    <p v-if="loading" class="change-set__state" role="status">Loading change set…</p>
+    <p v-if="error" class="change-set__error" role="alert">{{ error }}</p>
+    <p v-if="notice" class="change-set__notice" role="status">{{ notice }}</p>
+
+    <template v-if="changeSet">
+      <Panel title="Governance" :note="`${includedCount} revision${includedCount === 1 ? '' : 's'} will move together.`">
+        <div class="change-set__actions">
+          <template v-if="changeSet.state === 'Draft'">
+            <p>Select the dependent objects that should adopt this exact root revision, then prepare their drafts.</p>
+            <Btn variant="primary" :loading="working === 'prepare'" :disabled="Boolean(working)" @click="prepare">Prepare revisions</Btn>
+          </template>
+          <template v-else-if="changeSet.state === 'Prepared'">
+            <label for="change-set-schedule">
+              <span>Schedule activation <small>Optional</small></span>
+              <input id="change-set-schedule" v-model="scheduledFor" type="datetime-local" />
+            </label>
+            <Btn variant="primary" :loading="working === 'approve'" :disabled="Boolean(working)" @click="approve">Approve change set</Btn>
+          </template>
+          <template v-else-if="changeSet.state === 'Approved'">
+            <p>Every revision is frozen. Activation will recheck the reviewed bases and pins.</p>
+            <Btn variant="primary" :loading="working === 'activate'" :disabled="Boolean(working)" @click="activate">Activate together</Btn>
+          </template>
+          <p v-else-if="changeSet.state === 'Scheduled'">
+            Scheduled for {{ changeSet.scheduled_for }}. The scheduler will recheck every reviewed base and pin before activation.
+          </p>
+          <p v-else-if="changeSet.state === 'Active'">All included revisions were activated together.</p>
+        </div>
+      </Panel>
+
+      <Panel title="Included revisions" flush>
+        <table class="library-table change-set__table">
+          <caption>Root and dependent revisions in this change set</caption>
+          <thead><tr><th scope="col">Include</th><th scope="col">Business object</th><th scope="col">Role</th><th scope="col">From</th><th scope="col">To</th><th scope="col">Status</th></tr></thead>
+          <tbody>
+            <tr v-for="item in changeSet.items" :key="item.name">
+              <td data-label="Include">
+                <input
+                  type="checkbox"
+                  :checked="item.included"
+                  :disabled="changeSet.state !== 'Draft' || item.item_type === 'Root' || Boolean(working)"
+                  :aria-label="`Include ${item.node_name}`"
+                  @change="toggle(item)"
+                />
+              </td>
+              <td data-label="Business object">
+                <RouterLink :to="{ name: 'object.content', params: { node: item.node } }" class="library-table__primary">{{ item.node_name }}</RouterLink>
+              </td>
+              <td data-label="Role">{{ item.item_type }}</td>
+              <td data-label="From"><code>{{ item.from_revision || item.base_revision || 'New' }}</code></td>
+              <td data-label="To"><code>{{ item.to_revision }}</code></td>
+              <td data-label="Status">
+                <Chip :tone="item.item_state === 'Conflict' ? 'block' : item.item_state === 'Activated' ? 'published' : 'neutral'">{{ item.item_state }}</Chip>
+                <span v-if="item.conflict_message" class="library-table__secondary">{{ item.conflict_message }}</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </Panel>
+    </template>
+  </section>
+</template>
+
+<style src="./library.css"></style>
+<style scoped>
+.change-set { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.change-set__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
+.change-set__head > div { min-width: 0; }
+.change-set__head h1 { margin-top: 5px; font-size: 26px; letter-spacing: -0.02em; }
+.change-set__head p { margin-top: 5px; color: var(--ink-soft); font-size: 12.5px; }
+.change-set__state, .change-set__error, .change-set__notice { padding: 11px 14px; border-radius: var(--radius); font-size: 12.5px; }
+.change-set__state { color: var(--ink-soft); }
+.change-set__error { border: 1px solid var(--block-rule); background: var(--block-wash); color: var(--block); }
+.change-set__notice { border: 1px solid var(--allow-rule); background: var(--allow-wash); color: var(--allow); }
+.change-set__actions { display: flex; align-items: end; justify-content: flex-end; gap: 14px; }
+.change-set__actions p { flex: 1; color: var(--ink-soft); font-size: 12.5px; }
+.change-set__actions label { display: flex; flex: 1; flex-direction: column; gap: 6px; max-width: 260px; font-size: 11.5px; font-weight: 600; }
+.change-set__actions label small { color: var(--ink-faint); font-weight: 400; }
+.change-set__actions input { min-height: 38px; padding: 7px 10px; border: 1px solid var(--rule-strong); border-radius: var(--radius); background: var(--ground); color: var(--ink); }
+.change-set__table code { overflow-wrap: anywhere; color: var(--ink-soft); font-size: 10.5px; }
+.change-set__table input[type='checkbox'] { width: 17px; height: 17px; accent-color: var(--accent); }
+@media (max-width: 620px) {
+  .change-set__head, .change-set__actions { align-items: stretch; flex-direction: column; }
+  .change-set__actions label { max-width: none; }
+}
+</style>

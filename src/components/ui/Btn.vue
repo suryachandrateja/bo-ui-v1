@@ -35,12 +35,14 @@ withDefaults(
   color: var(--ink);
   font-weight: 500;
   font-size: 13px;
+  min-height: 38px;
   padding: 7px 13px;
   transition: background var(--duration) var(--ease), border-color var(--duration) var(--ease),
     opacity var(--duration) var(--ease);
 }
 
 .btn--sm {
+  min-height: 32px;
   font-size: 12px;
   padding: 4px 9px;
 }
@@ -54,19 +56,14 @@ withDefaults(
 }
 
 .btn--primary {
-  background: var(--layer-kind);
-  border-color: var(--layer-kind);
+  background: var(--brand);
+  border-color: var(--brand);
   color: #fff;
 }
 
-:root[data-theme='dark'] .btn--primary,
-.btn--primary {
-  color: var(--ground);
-}
-
 .btn--primary:hover:not(:disabled) {
-  background: var(--layer-type);
-  border-color: var(--layer-type);
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
 }
 
 .btn--ghost {
@@ -99,5 +96,10 @@ withDefaults(
   to {
     transform: rotate(360deg);
   }
+}
+
+@media (pointer: coarse) {
+  .btn,
+  .btn--sm { min-height: 44px; }
 }
 </style>

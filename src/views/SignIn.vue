@@ -22,12 +22,14 @@ async function submit() {
 <template>
   <div class="entry">
     <div class="entry__card">
-      <span class="entry__mark" aria-hidden="true">◈</span>
-      <p class="eyebrow">Semantic management plane</p>
-      <h1>Control Plane</h1>
-      <p class="entry__lede">
-        Products, Offers, Programs and Pricing — governed as versioned contracts rather than records.
-      </p>
+      <span class="entry__mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24">
+          <path d="M5 17.5V9.8c0-.8.5-1.5 1.2-1.8l10-3.8c1.3-.5 2.8.5 2.8 1.9v7.4c0 .8-.5 1.5-1.2 1.8l-10 4c-1.3.5-2.8-.5-2.8-1.8Z" />
+          <path d="m8.7 9.1 6.7 5.9M15.4 6.3l-6.7 10" />
+        </svg>
+      </span>
+      <p class="eyebrow">Ledger</p>
+      <h1>Sign in</h1>
 
       <form class="entry__form" @submit.prevent="submit">
         <label>
@@ -43,8 +45,6 @@ async function submit() {
 
         <Btn type="submit" variant="primary" :loading="busy">Sign in</Btn>
       </form>
-
-      <p class="entry__note">Access is governed by your assigned capabilities and their business scope.</p>
     </div>
   </div>
 </template>
@@ -55,12 +55,16 @@ async function submit() {
   display: grid;
   place-items: center;
   padding: 24px;
+  background:
+    radial-gradient(circle at 18% 12%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 26%),
+    radial-gradient(circle at 84% 78%, color-mix(in srgb, var(--warm) 10%, transparent), transparent 28%),
+    var(--ground);
 }
 
 .entry__card {
   width: 100%;
-  max-width: 380px;
-  padding: 32px;
+  max-width: 420px;
+  padding: 36px;
   background: var(--surface);
   border: 1px solid var(--rule);
   border-radius: var(--radius-lg);
@@ -73,22 +77,24 @@ async function submit() {
   width: 34px;
   height: 34px;
   border-radius: var(--radius);
-  background: var(--layer-kind);
-  color: var(--surface);
-  font-size: 15px;
+  background: var(--brand);
+  color: #fff;
   margin-bottom: 18px;
 }
 
-.entry__card h1 {
-  font-size: 24px;
-  margin-top: 5px;
-  letter-spacing: -0.02em;
+.entry__mark svg {
+  width: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
 }
 
-.entry__lede {
-  margin-top: 8px;
-  font-size: 13px;
-  color: var(--ink-soft);
+.entry__card h1 {
+  font-size: 26px;
+  margin-top: 5px;
+  letter-spacing: -0.02em;
 }
 
 .entry__form {
@@ -105,7 +111,8 @@ async function submit() {
 }
 
 .entry__form input {
-  padding: 8px 11px;
+  min-height: 42px;
+  padding: 9px 11px;
   border-radius: var(--radius);
   border: 1px solid var(--rule-strong);
   background: var(--ground);
@@ -121,9 +128,4 @@ async function submit() {
   border: 1px solid var(--block-rule);
 }
 
-.entry__note {
-  margin-top: 18px;
-  font-size: 11.5px;
-  color: var(--ink-faint);
-}
 </style>

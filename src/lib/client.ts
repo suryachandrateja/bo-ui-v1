@@ -81,7 +81,7 @@ export async function command<T>(method: string, payload?: unknown): Promise<T> 
 export async function query<T>(method: string, params: Record<string, string | number | undefined> = {}) {
   const search = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
+    if (value !== undefined && value !== null) search.set(key, String(value))
   }
   const suffix = search.toString() ? `?${search}` : ''
   const response = await request<{ message: Envelope<T> | T }>(`/method/${method}${suffix}`)

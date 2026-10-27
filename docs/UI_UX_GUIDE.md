@@ -90,6 +90,20 @@ must never communicate status or selection.
 - Confirm destructive actions when recovery is difficult; prefer an undo path
   when practical.
 
+### Selection controls
+
+- Use the shared `ChoiceSelect` for short, known option sets so selection menus
+  keep the workspace's scale, tokens, focus behavior, and keyboard support.
+- Do not create page-specific dropdowns or use raw native selects as a styling
+  shortcut. The operating-system menu can visually overwhelm this dense UI.
+- Keep option rows concise. Group only when the grouping helps users decide;
+  avoid turning a selector into a container for descriptions, metadata, or
+  unrelated actions.
+- Use a searchable combobox when choices are numerous or users know what they
+  want to find. Do not force a long catalog into a basic dropdown.
+- Preserve Arrow key navigation, typeahead, Enter/Space selection, Escape to
+  close, selected-state text plus icon, and visible focus.
+
 For data-heavy lists, prioritize stable column alignment, scannable status and
 owner information, predictable sorting/filtering, and useful empty/loading/error
 states. If users must repeat an operation across rows, consider multi-select and
