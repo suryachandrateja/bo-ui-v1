@@ -11,13 +11,20 @@ const props = defineProps<{ node: string }>()
 const identity = ref<api.NodeRow | null>(null)
 const systemFields = ref<api.ContractField[]>([])
 const content = ref<api.ContentView | null>(null)
+const outbound = ref<api.EdgeView[]>([])
+const inbound = ref<api.EdgeView[]>([])
 const error = ref('')
+const loading = ref(true)
+const graphUnavailable = ref(false)
+const graphHasMore = ref(false)
+let loadRequest = 0
 
 const TABS = [
-  { name: 'object.content', label: 'Details' },
+  { name: 'object.overview', label: 'Overview' },
+  { name: 'object.capabilities', label: 'Capabilities' },
   { name: 'object.relationships', label: 'Connections' },
-  { name: 'object.contract', label: 'Fields' },
-  { name: 'object.history', label: 'Activity' },
+  { name: 'object.content', label: 'Configuration' },
+  { name: 'object.history', label: 'Changes' },
 ]
 
 const state = computed(() => {
@@ -34,17 +41,58 @@ const displayedVersion = computed(
   () => content.value?.draft ?? content.value?.pending ?? content.value?.published,
 )
 
+const capabilityCount = computed(() => {
+  const count = [...outbound.value, ...inbound.value].filter(api.isCapabilityRelationship).length
+  return graphHasMore.value ? `${count}+` : String(count)
+})
+
+const connectionCount = computed(() => {
+  const count = [...outbound.value, ...inbound.value].filter(
+    (edge) => !api.isCapabilityRelationship(edge),
+  ).length
+  return graphHasMore.value ? `${count}+` : String(count)
+})
+
+const effectivePeriod = computed(() => {
+  if (!identity.value?.effective_from && !identity.value?.effective_to) return 'No date restriction'
+  return `${identity.value.effective_from || 'Any time'} – ${identity.value.effective_to || 'Open ended'}`
+})
+
 async function load() {
+  const request = ++loadRequest
+  const node = props.node
+  const isNavigation = identity.value?.name !== node
+  loading.value = true
   error.value = ''
-  content.value = null
+  if (isNavigation) {
+    identity.value = null
+    systemFields.value = []
+    content.value = null
+    outbound.value = []
+    inbound.value = []
+    graphUnavailable.value = false
+    graphHasMore.value = false
+  }
   try {
-    const [rows, contentResult] = await Promise.all([api.listNodes(), api.getContent(props.node)])
-    identity.value = rows.find((row) => row.name === props.node) ?? null
+    const [identityResult, contentResult, graphResult] = await Promise.all([
+      api.getNode(node),
+      api.getContent(node),
+      api.traverse(node).catch(() => null),
+    ])
+    if (request !== loadRequest) return
+    identity.value = identityResult
     systemFields.value = contentResult.contract
     content.value = contentResult
-    if (!identity.value) error.value = 'This item is not available in your library.'
+    outbound.value = graphResult?.outbound ?? []
+    inbound.value = graphResult?.inbound ?? []
+    graphUnavailable.value = !graphResult
+    graphHasMore.value = Boolean(graphResult?.next_cursor)
+    if (!identity.value) error.value = 'This item is not available in your landscape.'
   } catch (caught) {
+    if (request !== loadRequest) return
     error.value = caught instanceof Error ? caught.message : 'We could not load this item.'
+  } finally {
+    if (request === loadRequest) loading.value = false
   }
 }
 
@@ -54,12 +102,21 @@ watch(() => props.node, load)
 
 <template>
   <div class="object">
-    <RouterLink :to="{ name: 'library.objects' }" class="object__back">
-      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 4-6 6 6 6" /></svg>
-      Back to library
-    </RouterLink>
+    <nav class="breadcrumb" aria-label="Breadcrumb">
+      <RouterLink :to="{ name: 'landscape' }">Landscape</RouterLink>
+      <span aria-hidden="true">/</span>
+      <RouterLink
+        v-if="identity"
+        :to="{ name: 'landscape.kind', params: { kind: identity.object_kind } }"
+      >
+        {{ identity.object_kind }}
+      </RouterLink>
+      <span v-if="identity" aria-hidden="true">/</span>
+      <span v-if="identity" aria-current="page">{{ identity.display_name || identity.name }}</span>
+    </nav>
 
     <p v-if="error" class="object__error" role="alert">{{ error }}</p>
+    <p v-else-if="loading" class="object__loading" role="status">Loading object workspace…</p>
 
     <template v-if="identity">
       <header class="object__head">
@@ -80,10 +137,24 @@ watch(() => props.node, load)
           </div>
         </div>
 
-        <div class="object__status">
-          <span class="eyebrow">Status</span>
-          <Chip :tone="state.tone">{{ state.label }}</Chip>
-        </div>
+        <dl class="object__summary-facts">
+          <div>
+            <dt>Status</dt>
+            <dd><Chip :tone="state.tone">{{ state.label }}</Chip></dd>
+          </div>
+          <div>
+            <dt>Effective period</dt>
+            <dd>{{ effectivePeriod }}</dd>
+          </div>
+          <div>
+            <dt>Capabilities</dt>
+            <dd>{{ graphUnavailable ? 'Unavailable' : capabilityCount }}</dd>
+          </div>
+          <div>
+            <dt>Connections</dt>
+            <dd>{{ graphUnavailable ? 'Unavailable' : connectionCount }}</dd>
+          </div>
+        </dl>
       </header>
 
       <nav class="tabs" aria-label="Item sections">
@@ -101,7 +172,7 @@ watch(() => props.node, load)
       <RouterView :node="node" :identity="identity" @changed="load" />
 
       <details class="system-details">
-        <summary>System details</summary>
+        <summary>Schema and system details</summary>
         <dl>
           <div>
             <dt>Item ID</dt>
@@ -132,6 +203,10 @@ watch(() => props.node, load)
           </div>
         </dl>
 
+        <RouterLink :to="{ name: 'object.contract', params: { node } }" class="system-details__contract">
+          View effective field contract
+        </RouterLink>
+
         <section v-if="systemFields.length" class="system-fields" aria-labelledby="system-fields-title">
           <h3 id="system-fields-title">Field sources</h3>
           <div class="system-fields__list">
@@ -157,35 +232,34 @@ watch(() => props.node, load)
   gap: 20px;
 }
 
-.object__back {
+.breadcrumb {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  flex-wrap: wrap;
+  gap: 6px;
   width: fit-content;
   color: var(--ink-soft);
   font-size: 12px;
-  font-weight: 600;
-  text-decoration: none;
 }
 
-.object__back:hover { color: var(--accent-strong); }
-.object__back svg {
-  width: 15px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.7;
+.breadcrumb a { color: var(--ink-soft); font-weight: 600; text-decoration: none; }
+.breadcrumb a:hover { color: var(--accent-strong); text-decoration: underline; }
+.breadcrumb > span:last-child { color: var(--ink-faint); }
+
+.object__error,
+.object__loading {
+  padding: 11px 14px;
+  border-radius: var(--radius);
+  font-size: 12.5px;
 }
 
 .object__error {
-  padding: 11px 14px;
   border: 1px solid var(--block-rule);
-  border-radius: var(--radius);
   background: var(--block-wash);
   color: var(--block);
-  font-size: 12.5px;
 }
+
+.object__loading { color: var(--ink-soft); }
 
 .object__head {
   display: flex;
@@ -247,12 +321,29 @@ watch(() => props.node, load)
   text-transform: uppercase;
 }
 
-.object__status {
-  display: flex;
+.object__summary-facts {
+  display: grid;
   flex: none;
-  align-items: flex-end;
-  flex-direction: column;
-  gap: 6px;
+  grid-template-columns: minmax(100px, auto) minmax(180px, auto);
+  gap: 13px 24px;
+  margin: 0;
+}
+
+.object__summary-facts div { min-width: 0; }
+.object__summary-facts dt {
+  margin-bottom: 4px;
+  color: var(--ink-faint);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.object__summary-facts dd {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 .tabs {
@@ -324,6 +415,17 @@ watch(() => props.node, load)
 
 .system-details dd { min-width: 0; margin: 0; }
 
+.system-details__contract {
+  display: inline-flex;
+  margin-top: 12px;
+  color: var(--accent-strong);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.system-details__contract:hover { text-decoration: underline; }
+
 .system-fields {
   margin-top: 14px;
   padding: 16px;
@@ -364,7 +466,7 @@ watch(() => props.node, load)
 
 @media (max-width: 760px) {
   .object__head { flex-direction: column; padding: 20px; }
-  .object__status { align-items: flex-start; }
+  .object__summary-facts { width: 100%; grid-template-columns: 1fr 1fr; }
   .system-details dl { grid-template-columns: 1fr 1fr; }
   .system-field { grid-template-columns: 1fr; gap: 2px; }
 }
@@ -372,6 +474,16 @@ watch(() => props.node, load)
 @media (max-width: 480px) {
   .object__summary { flex-direction: column; }
   .object__title h1 { font-size: 24px; }
+  .object__summary-facts { grid-template-columns: 1fr; }
   .system-details dl { grid-template-columns: 1fr; }
+}
+
+@media (pointer: coarse) {
+  .tab {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding-block: 6px;
+  }
 }
 </style>

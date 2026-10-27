@@ -3,10 +3,12 @@ import { computed, nextTick, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import * as api from '../lib/api'
+import { useSession } from '../stores/session'
 import Btn from './ui/Btn.vue'
 import ChoiceSelect from './ui/ChoiceSelect.vue'
 
 const router = useRouter()
+const session = useSession()
 const dialog = ref<HTMLDialogElement | null>(null)
 const nameInput = ref<HTMLInputElement | null>(null)
 const types = ref<api.ObjectTypeRow[]>([])
@@ -18,7 +20,12 @@ const error = ref('')
 
 const availableTypes = computed(() =>
   types.value
-    .filter((type) => type.definition_state === 'Published' && type.generated_doctype)
+    .filter(
+      (type) =>
+        type.definition_state === 'Published' &&
+        type.generated_doctype &&
+        session.can('author', type.object_kind, type.name),
+    )
     .sort((a, b) => a.object_kind.localeCompare(b.object_kind) || a.type_name.localeCompare(b.type_name)),
 )
 

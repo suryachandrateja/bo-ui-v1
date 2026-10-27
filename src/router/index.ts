@@ -1,27 +1,45 @@
-import { createRouter, createWebHashHistory } from 'vue-router'
+import { createRouter, createWebHashHistory, type RouteLocationGeneric } from 'vue-router'
+
+function legacyCatalogRedirect(to: RouteLocationGeneric) {
+  const { kind, ...query } = to.query
+  const selectedKind = Array.isArray(kind) ? kind[0] : kind
+  return selectedKind
+    ? { name: 'landscape.kind', params: { kind: String(selectedKind) }, query }
+    : { name: 'landscape', query }
+}
 
 /**
- * Every destination is addressable.
- *
- * Business categories are deployment-local data, so they remain filters in
- * the Library instead of being compiled into the shell as routes.
+ * The shell has four stable destinations. Business areas remain deployment
+ * data, so a single parameterized landscape route presents any configured
+ * model without compiling Product, Offer, or another bank-specific taxonomy
+ * into the client.
  */
 export const router = createRouter({
   history: createWebHashHistory(),
   routes: [
     {
       path: '/',
-      redirect: { name: 'library' },
+      redirect: { name: 'landscape' },
+    },
+    {
+      path: '/landscape',
+      name: 'landscape',
+      component: () => import('../views/LandscapeView.vue'),
+    },
+    {
+      path: '/landscape/:kind',
+      name: 'landscape.kind',
+      component: () => import('../views/LandscapeView.vue'),
     },
     {
       path: '/library',
       name: 'library',
-      component: () => import('../views/LibraryView.vue'),
+      redirect: { name: 'landscape' },
     },
     {
       path: '/library/business-objects',
       name: 'library.objects',
-      component: () => import('../views/CatalogView.vue'),
+      redirect: legacyCatalogRedirect,
     },
     {
       path: '/library/connections',
@@ -29,34 +47,39 @@ export const router = createRouter({
       component: () => import('../views/library/ConnectionsView.vue'),
     },
     {
-      path: '/library/change-sets',
+      path: '/changes',
+      alias: '/library/change-sets',
       name: 'library.change-sets',
       component: () => import('../views/library/ChangeSetsView.vue'),
     },
     {
-      path: '/library/change-sets/:changeSetId',
+      path: '/changes/:changeSetId',
+      alias: '/library/change-sets/:changeSetId',
       name: 'library.change-sets.detail',
       component: () => import('../views/library/ChangeSetDetailView.vue'),
       props: true,
     },
     {
-      path: '/library/identity',
+      path: '/administration',
+      alias: '/library/identity',
       name: 'library.identities',
       component: () => import('../views/library/IdentityDirectoryView.vue'),
     },
     {
-      path: '/library/identity/new',
+      path: '/administration/new',
+      alias: '/library/identity/new',
       name: 'library.identities.new',
       component: () => import('../views/library/IdentityCreateView.vue'),
     },
     {
-      path: '/library/identity/:identityId',
+      path: '/administration/:identityId',
+      alias: '/library/identity/:identityId',
       name: 'library.identities.detail',
       component: () => import('../views/library/IdentityDetailView.vue'),
       props: true,
     },
     { path: '/library/users', redirect: { name: 'library.identities' } },
-    { path: '/catalog', redirect: { name: 'library.objects' } },
+    { path: '/catalog', redirect: legacyCatalogRedirect },
     {
       path: '/objects/:node',
       alias: ['/library/:node', '/library/business-objects/:node'],
@@ -67,7 +90,19 @@ export const router = createRouter({
         {
           path: '',
           name: 'object.index',
-          redirect: (to) => ({ name: 'object.content', params: to.params }),
+          redirect: (to) => ({ name: 'object.overview', params: to.params }),
+        },
+        {
+          path: 'overview',
+          name: 'object.overview',
+          component: () => import('../views/object/ObjectOverviewTab.vue'),
+          props: true,
+        },
+        {
+          path: 'capabilities',
+          name: 'object.capabilities',
+          component: () => import('../views/object/CapabilitiesTab.vue'),
+          props: true,
         },
         {
           path: 'contract',
@@ -96,37 +131,44 @@ export const router = createRouter({
       ],
     },
     {
-      path: '/templates',
+      path: '/design',
+      alias: '/templates',
       name: 'templates',
       component: () => import('../views/TemplatesHomeView.vue'),
     },
     {
-      path: '/templates/business-objects',
+      path: '/design/business-objects',
+      alias: '/templates/business-objects',
       name: 'templates.objects',
       component: () => import('../views/settings/TemplatesSettingsView.vue'),
     },
     {
-      path: '/templates/collections',
+      path: '/design/collections',
+      alias: '/templates/collections',
       name: 'templates.collections',
       component: () => import('../views/settings/CollectionsSettingsView.vue'),
     },
     {
-      path: '/templates/collections/new',
+      path: '/design/collections/new',
+      alias: '/templates/collections/new',
       name: 'templates.collections.new',
       component: () => import('../views/settings/CollectionCreateView.vue'),
     },
     {
-      path: '/templates/business-objects/new',
+      path: '/design/business-objects/new',
+      alias: '/templates/business-objects/new',
       name: 'templates.objects.new',
       component: () => import('../views/settings/ObjectTemplateCreateView.vue'),
     },
     {
-      path: '/templates/connections',
+      path: '/design/connections',
+      alias: '/templates/connections',
       name: 'templates.connections',
       component: () => import('../views/settings/ConnectionsSettingsView.vue'),
     },
     {
-      path: '/templates/connections/new',
+      path: '/design/connections/new',
+      alias: '/templates/connections/new',
       name: 'templates.connections.new',
       component: () => import('../views/settings/ConnectionTemplateCreateView.vue'),
     },
@@ -135,7 +177,7 @@ export const router = createRouter({
     { path: '/settings/templates', redirect: { name: 'templates.objects' } },
     { path: '/settings/connections', redirect: { name: 'templates.connections' } },
     { path: '/model', redirect: { name: 'templates' } },
-    { path: '/:pathMatch(.*)*', redirect: { name: 'library' } },
+    { path: '/:pathMatch(.*)*', redirect: { name: 'landscape' } },
   ],
   scrollBehavior: () => ({ top: 0 }),
 })

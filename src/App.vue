@@ -3,22 +3,46 @@ import { computed, onMounted, ref } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 
 import NewItemDialog from './components/NewItemDialog.vue'
+import AudienceLensSwitcher from './components/shell/AudienceLensSwitcher.vue'
 import Btn from './components/ui/Btn.vue'
+import { useAudienceLens } from './stores/audienceLens'
 import { useSession } from './stores/session'
 import SignIn from './views/SignIn.vue'
 
 const session = useSession()
+const audienceLens = useAudienceLens()
 const route = useRoute()
 const creator = ref<InstanceType<typeof NewItemDialog> | null>(null)
 const theme = ref<'system' | 'light' | 'dark'>('system')
-const inTemplates = computed(() => String(route.name ?? '').startsWith('templates'))
-const inLibrary = computed(() => {
+const inLandscape = computed(() => {
   const name = String(route.name ?? '')
-  return name.startsWith('library') || name.startsWith('object')
+  return (
+    name.startsWith('landscape') ||
+    name.startsWith('object') ||
+    name === 'library' ||
+    name === 'library.objects' ||
+    name === 'library.connections'
+  )
+})
+const inChanges = computed(() => String(route.name ?? '').startsWith('library.change-sets'))
+const inDesign = computed(() => String(route.name ?? '').startsWith('templates'))
+const inAdministration = computed(() => String(route.name ?? '').startsWith('library.identities'))
+const showLensSwitcher = computed(() => {
+  const name = String(route.name ?? '')
+  return name.startsWith('landscape') || name === 'library' || name === 'library.objects'
+})
+const canAuthorAnyKind = computed(() => {
+  const capabilities = session.capabilities
+  if (!capabilities) return false
+  if (capabilities.deployment.author) return true
+  return (
+    Object.values(capabilities.by_kind).some((kind) => kind.author) ||
+    Object.values(capabilities.by_type ?? {}).some((type) => type.author)
+  )
 })
 const canCreateBusinessObject = computed(() => {
   const name = String(route.name ?? '')
-  return name === 'library.objects' || name.startsWith('object')
+  return (name.startsWith('landscape') || name.startsWith('object')) && canAuthorAnyKind.value
 })
 
 onMounted(() => {
@@ -47,6 +71,11 @@ function applyTheme(next: 'system' | 'light' | 'dark') {
 function cycleTheme() {
   applyTheme(theme.value === 'system' ? 'dark' : theme.value === 'dark' ? 'light' : 'system')
 }
+
+async function signOut() {
+  audienceLens.reset()
+  await session.signOut()
+}
 </script>
 
 <template>
@@ -61,7 +90,7 @@ function cycleTheme() {
     <a class="skip" href="#main-content">Skip to content</a>
 
     <header class="topbar">
-      <RouterLink :to="{ name: 'library' }" class="topbar__brand" aria-label="Ledger home">
+      <RouterLink :to="{ name: 'landscape' }" class="topbar__brand" aria-label="Ledger home">
         <span class="topbar__mark" aria-hidden="true">
           <svg viewBox="0 0 24 24">
             <path d="M5 17.5V9.8c0-.8.5-1.5 1.2-1.8l10-3.8c1.3-.5 2.8.5 2.8 1.9v7.4c0 .8-.5 1.5-1.2 1.8l-10 4c-1.3.5-2.8-.5-2.8-1.8Z" />
@@ -73,22 +102,42 @@ function cycleTheme() {
 
       <nav class="topbar__nav" aria-label="Primary">
         <RouterLink
-          :to="{ name: 'library' }"
+          :to="{ name: 'landscape' }"
           class="topbar__nav-link"
-          :class="{ 'topbar__nav-link--active': inLibrary }"
-          :aria-current="inLibrary ? 'page' : undefined"
+          :class="{ 'topbar__nav-link--active': inLandscape }"
+          :aria-current="inLandscape ? 'page' : undefined"
         >
-          Library
+          Landscape
+        </RouterLink>
+        <RouterLink
+          :to="{ name: 'library.change-sets' }"
+          class="topbar__nav-link"
+          :class="{ 'topbar__nav-link--active': inChanges }"
+          :aria-current="inChanges ? 'page' : undefined"
+        >
+          Changes
         </RouterLink>
         <RouterLink
           :to="{ name: 'templates' }"
           class="topbar__nav-link"
-          :class="{ 'topbar__nav-link--active': inTemplates }"
-          :aria-current="inTemplates ? 'page' : undefined"
+          :class="{ 'topbar__nav-link--active': inDesign }"
+          :aria-current="inDesign ? 'page' : undefined"
         >
-          Templates
+          Design
+        </RouterLink>
+        <RouterLink
+          :to="{ name: 'library.identities' }"
+          class="topbar__nav-link"
+          :class="{ 'topbar__nav-link--active': inAdministration }"
+          :aria-current="inAdministration ? 'page' : undefined"
+        >
+          Administration
         </RouterLink>
       </nav>
+
+      <div v-if="showLensSwitcher" class="topbar__lens">
+        <AudienceLensSwitcher />
+      </div>
 
       <div class="topbar__right">
         <Btn v-if="canCreateBusinessObject" size="sm" variant="primary" @click="creator?.open()">
@@ -108,7 +157,7 @@ function cycleTheme() {
           {{ theme === 'dark' ? 'Dark' : theme === 'light' ? 'Light' : 'System' }}
         </Btn>
         <span class="topbar__user">{{ session.user }}</span>
-        <Btn size="sm" variant="ghost" @click="session.signOut()">Sign out</Btn>
+        <Btn size="sm" variant="ghost" @click="signOut">Sign out</Btn>
       </div>
     </header>
 
@@ -215,6 +264,10 @@ function cycleTheme() {
   display: flex;
   align-items: center;
   gap: 5px;
+}
+
+.topbar__lens {
+  min-width: 0;
   margin-inline-start: auto;
 }
 
@@ -277,23 +330,26 @@ function cycleTheme() {
   padding: 34px 30px 84px;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 1050px) {
   .topbar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px;
-    padding: 9px 12px 0;
+    padding: 9px 16px 10px;
   }
 
   .topbar__nav {
     grid-column: 1 / -1;
     grid-row: 2;
-    padding: 0 0 8px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding: 0;
   }
 
   .topbar__nav-link {
     justify-content: center;
-    flex: 1;
+    min-height: 40px;
+    text-align: center;
   }
 
   .topbar__right {
@@ -302,9 +358,35 @@ function cycleTheme() {
     justify-self: end;
   }
 
+  .topbar__lens {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    width: 100%;
+    margin-inline-start: 0;
+  }
+
   .topbar__user,
   .theme-button { display: none; }
 
+  .content { padding: 30px 22px 72px; }
+}
+
+@media (max-width: 560px) {
+  .topbar { padding-inline: 12px; }
+
+  .topbar__nav { gap: 2px; }
+
+  .topbar__nav-link {
+    min-height: 44px;
+    padding: 5px 3px;
+    font-size: 11px;
+    line-height: 1.15;
+  }
+
   .content { padding: 26px 16px 64px; }
+}
+
+@media (pointer: coarse) {
+  .topbar__nav-link { min-height: 44px; }
 }
 </style>

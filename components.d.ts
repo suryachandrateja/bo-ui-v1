@@ -8,10 +8,12 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
+    AudienceLensSwitcher: typeof import('./src/components/shell/AudienceLensSwitcher.vue')['default']
     Btn: typeof import('./src/components/ui/Btn.vue')['default']
     Chip: typeof import('./src/components/ui/Chip.vue')['default']
     ChoiceSelect: typeof import('./src/components/ui/ChoiceSelect.vue')['default']
     ConfirmDialog: typeof import('./src/components/ui/ConfirmDialog.vue')['default']
+    ConnectedModel: typeof import('./src/components/landscape/ConnectedModel.vue')['default']
     Empty: typeof import('./src/components/ui/Empty.vue')['default']
     FieldControl: typeof import('./src/components/object/FieldControl.vue')['default']
     Identifier: typeof import('./src/components/ui/Identifier.vue')['default']

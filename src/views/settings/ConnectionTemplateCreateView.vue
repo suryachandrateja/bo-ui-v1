@@ -242,7 +242,7 @@ async function createAndPublish() {
               :aria-invalid="Boolean(errorFor('connection-name')) || undefined"
               aria-describedby="connection-name-hint connection-name-error"
             />
-            <small id="connection-name-hint">How this relationship is identified in Templates.</small>
+            <small id="connection-name-hint">How this relationship is identified in Design.</small>
             <small v-if="errorFor('connection-name')" id="connection-name-error" class="template-field__error">
               {{ errorFor('connection-name') }}
             </small>

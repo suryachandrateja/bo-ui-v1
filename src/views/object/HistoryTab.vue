@@ -5,12 +5,15 @@ import { useRouter } from 'vue-router'
 import Btn from '../../components/ui/Btn.vue'
 import Chip from '../../components/ui/Chip.vue'
 import Empty from '../../components/ui/Empty.vue'
+import ImpactPreview from '../../components/ui/ImpactPreview.vue'
 import Panel from '../../components/ui/Panel.vue'
 import * as api from '../../lib/api'
+import { useSession } from '../../stores/session'
 
-const props = defineProps<{ node: string }>()
+const props = defineProps<{ node: string; identity?: api.NodeRow }>()
 const emit = defineEmits<{ changed: [] }>()
 const router = useRouter()
+const session = useSession()
 
 const loading = ref(true)
 const working = ref(false)
@@ -19,20 +22,56 @@ const notice = ref('')
 const view = ref<api.ContentView | null>(null)
 const businessVersion = ref(1)
 const scheduledFor = ref('')
+const impact = ref<api.ImpactReport | null>(null)
+const impactLoading = ref(false)
+const impactError = ref('')
+let loadRequest = 0
+const canPublish = computed(() =>
+  props.identity
+    ? session.can('publish', props.identity.object_kind, props.identity.object_type)
+    : session.can('publish'),
+)
 
 const targetRevision = computed(() => view.value?.pending?.revision ?? view.value?.published?.revision ?? '')
 const canCoordinate = computed(() => Boolean(targetRevision.value))
 
 async function load() {
+  const request = ++loadRequest
+  const node = props.node
   loading.value = true
   error.value = ''
+  notice.value = ''
+  view.value = null
+  impact.value = null
+  impactLoading.value = false
+  impactError.value = ''
+  businessVersion.value = 1
+  scheduledFor.value = ''
   try {
-    view.value = await api.getContent(props.node)
-    businessVersion.value = view.value.draft?.business_version ?? view.value.published?.business_version ?? 1
+    const nextView = await api.getContent(node)
+    if (request !== loadRequest) return
+    view.value = nextView
+    businessVersion.value = nextView.draft?.business_version ?? nextView.published?.business_version ?? 1
+    if (nextView.draft) {
+      impactLoading.value = true
+      try {
+        const nextImpact = await api.previewImpact('publish_content', node)
+        if (request !== loadRequest) return
+        impact.value = nextImpact
+      } catch (caught) {
+        if (request !== loadRequest) return
+        impactError.value = caught instanceof Error
+          ? caught.message
+          : 'Impact could not be checked. Approval remains unavailable.'
+      } finally {
+        if (request === loadRequest) impactLoading.value = false
+      }
+    }
   } catch (caught) {
+    if (request !== loadRequest) return
     error.value = caught instanceof Error ? caught.message : 'We could not load this item’s activity.'
   } finally {
-    loading.value = false
+    if (request === loadRequest) loading.value = false
   }
 }
 
@@ -44,6 +83,7 @@ function scheduleValue() {
 }
 
 async function run(action: () => Promise<unknown>, success: string) {
+  if (!canPublish.value) return
   working.value = true
   error.value = ''
   notice.value = ''
@@ -60,39 +100,48 @@ async function run(action: () => Promise<unknown>, success: string) {
 }
 
 function approve() {
+  const node = props.node
+  const version = businessVersion.value
+  const scheduled = scheduleValue()
   return run(
-    () => api.approveContent(props.node, {
-      business_version: businessVersion.value,
-      scheduled_for: scheduleValue(),
+    () => api.approveContent(node, {
+      business_version: version,
+      scheduled_for: scheduled,
     }),
-    scheduledFor.value ? 'Revision approved and scheduled.' : 'Revision approved and ready to activate.',
+    scheduled ? 'Revision approved and scheduled.' : 'Revision approved and ready to activate.',
   )
 }
 
 function activate() {
-  if (!view.value?.pending) return
+  const revision = view.value?.pending?.revision
+  const node = props.node
+  if (!revision) return
   return run(
-    () => api.activateContent(props.node, view.value!.pending!.revision),
+    () => api.activateContent(node, revision),
     'The approved revision is now active.',
   )
 }
 
 function withdraw() {
-  if (!view.value?.pending) return
+  const revision = view.value?.pending?.revision
+  if (!revision) return
   return run(
-    () => api.withdrawContent(view.value!.pending!.revision),
+    () => api.withdrawContent(revision),
     'The pending revision was withdrawn.',
   )
 }
 
 async function coordinate() {
-  if (!targetRevision.value) return
+  if (!canPublish.value) return
+  const node = props.node
+  const revision = targetRevision.value
+  if (!revision) return
   working.value = true
   error.value = ''
   try {
     const changeSet = await api.createChangeSet({
-      root_node: props.node,
-      target_revision: targetRevision.value,
+      root_node: node,
+      target_revision: revision,
     })
     await router.push({ name: 'library.change-sets.detail', params: { changeSetId: changeSet.name } })
   } catch (caught) {
@@ -119,6 +168,12 @@ function tone(state: api.ContentRevisionRow['governance_state']) {
     >
       <p v-if="error" class="hist__error" role="alert">{{ error }}</p>
       <p v-if="notice" class="hist__notice" role="status">{{ notice }}</p>
+      <p v-if="impactError" class="hist__error" role="alert">{{ impactError }}</p>
+      <p v-if="!canPublish" class="hist__readonly">
+        You can review this change history, but you do not have release permission for this object.
+      </p>
+
+      <ImpactPreview v-if="view?.draft" :report="impact" :loading="impactLoading" />
 
       <form v-if="view?.draft" class="governance" @submit.prevent="approve">
         <div class="governance__summary">
@@ -127,13 +182,20 @@ function tone(state: api.ContentRevisionRow['governance_state']) {
         </div>
         <label>
           <span>Business version</span>
-          <input v-model.number="businessVersion" type="number" min="1" step="1" required />
+          <input v-model.number="businessVersion" type="number" min="1" step="1" :disabled="!canPublish" required />
         </label>
         <label>
           <span>Schedule activation <small>Optional</small></span>
-          <input v-model="scheduledFor" type="datetime-local" />
+          <input v-model="scheduledFor" type="datetime-local" :disabled="!canPublish" />
         </label>
-        <Btn variant="primary" type="submit" :loading="working">Approve revision</Btn>
+        <Btn
+          variant="primary"
+          type="submit"
+          :loading="working"
+          :disabled="!canPublish || impactLoading || !impact || impact.decision === 'block'"
+        >
+          Approve revision
+        </Btn>
       </form>
 
       <div v-else-if="view?.pending" class="governance governance--pending">
@@ -146,12 +208,13 @@ function tone(state: api.ContentRevisionRow['governance_state']) {
           v-if="view.pending.governance_state === 'Approved'"
           variant="primary"
           :loading="working"
+          :disabled="!canPublish"
           @click="activate"
         >
           Activate
         </Btn>
-        <Btn :disabled="working" @click="coordinate">Coordinate dependents</Btn>
-        <Btn variant="ghost" :disabled="working" @click="withdraw">Withdraw</Btn>
+        <Btn :disabled="!canPublish || working" @click="coordinate">Coordinate dependents</Btn>
+        <Btn variant="ghost" :disabled="!canPublish || working" @click="withdraw">Withdraw</Btn>
       </div>
 
       <div v-else-if="canCoordinate" class="governance governance--pending">
@@ -159,13 +222,13 @@ function tone(state: api.ContentRevisionRow['governance_state']) {
           <strong>Business version {{ view?.published?.business_version }} is active</strong>
           <span>Dependent objects stay pinned until their owners adopt this revision.</span>
         </div>
-        <Btn :loading="working" @click="coordinate">Coordinate dependents</Btn>
+        <Btn :loading="working" :disabled="!canPublish" @click="coordinate">Coordinate dependents</Btn>
       </div>
     </Panel>
 
     <Panel title="Activity and versions" flush>
       <p v-if="error && !view" class="hist__error" role="alert">{{ error }}</p>
-      <p v-if="loading" class="hist__loading" role="status">Loading activity…</p>
+      <p v-else-if="loading" class="hist__loading" role="status">Loading activity…</p>
       <Empty
         v-else-if="!view?.history.length"
         title="No activity yet"
@@ -207,7 +270,8 @@ function tone(state: api.ContentRevisionRow['governance_state']) {
 
 .hist__error,
 .hist__notice,
-.hist__loading {
+.hist__loading,
+.hist__readonly {
   margin: 16px 20px;
   padding: 10px 13px;
   border-radius: var(--radius);
@@ -217,6 +281,7 @@ function tone(state: api.ContentRevisionRow['governance_state']) {
 .hist__error { background: var(--block-wash); border: 1px solid var(--block-rule); color: var(--block); }
 .hist__notice { background: var(--allow-wash); border: 1px solid var(--allow-rule); color: var(--allow); }
 .hist__loading { color: var(--ink-soft); }
+.hist__readonly { border: 1px solid var(--rule); background: var(--surface-sunk); color: var(--ink-soft); }
 
 .governance {
   display: grid;

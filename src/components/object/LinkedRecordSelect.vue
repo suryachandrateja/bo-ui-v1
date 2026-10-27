@@ -168,6 +168,7 @@ async function loadOptions(term: string) {
 }
 
 function clearSelection() {
+  if (props.disabled) return
   selected.value = ''
   search.value = ''
   open.value = true
@@ -202,7 +203,7 @@ function clearSelection() {
         :aria-invalid="invalid || undefined"
       />
       <button
-        v-if="selected"
+        v-if="selected && !disabled"
         type="button"
         class="link-picker__clear"
         aria-label="Clear selection"

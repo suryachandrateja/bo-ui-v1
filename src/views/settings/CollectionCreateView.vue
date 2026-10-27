@@ -125,7 +125,7 @@ async function createCollection() {
               :aria-invalid="Boolean(errors['collection-name']) || undefined"
               aria-describedby="collection-name-hint collection-name-error"
             />
-            <small id="collection-name-hint">Shown in the Library and template builder.</small>
+            <small id="collection-name-hint">Shown in the Landscape and Design workspaces.</small>
             <small v-if="errors['collection-name']" id="collection-name-error" class="template-field__error">
               {{ errors['collection-name'] }}
             </small>

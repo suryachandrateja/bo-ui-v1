@@ -12,8 +12,9 @@ const props = withDefaults(
     controlId: string
     describedBy?: string
     invalid?: boolean
+    disabled?: boolean
   }>(),
-  { describedBy: undefined, invalid: false },
+  { describedBy: undefined, invalid: false, disabled: false },
 )
 
 const emit = defineEmits<{ 'update:modelValue': [value: unknown] }>()
@@ -43,6 +44,16 @@ const step = computed(() => {
   return undefined
 })
 
+const readOnlyValue = computed(() => {
+  if (props.field.data_type === 'Check') return Boolean(props.modelValue) ? 'Yes' : 'No'
+  if (Array.isArray(props.modelValue)) return props.modelValue.join(', ') || 'Not set'
+  if (props.modelValue && typeof props.modelValue === 'object') {
+    return JSON.stringify(props.modelValue, null, 2)
+  }
+  const value = String(props.modelValue ?? '').trim()
+  return value || 'Not set'
+})
+
 function textValue(event: Event) {
   emit('update:modelValue', (event.target as HTMLInputElement | HTMLTextAreaElement).value)
 }
@@ -53,11 +64,22 @@ function checkedValue(event: Event) {
 </script>
 
 <template>
-  <label v-if="field.data_type === 'Check'" class="check-control" :for="controlId">
+  <output
+    v-if="disabled"
+    :id="controlId"
+    class="field-readonly"
+    :class="{ 'field-readonly--empty': readOnlyValue === 'Not set' }"
+    :aria-describedby="describedBy"
+  >
+    {{ readOnlyValue }}
+  </output>
+
+  <label v-else-if="field.data_type === 'Check'" class="check-control" :for="controlId">
     <input
       :id="controlId"
       type="checkbox"
       :checked="Boolean(modelValue)"
+      :disabled="disabled"
       :aria-describedby="describedBy"
       :aria-invalid="invalid || undefined"
       @change="checkedValue"
@@ -73,6 +95,7 @@ function checkedValue(event: Event) {
     :described-by="describedBy"
     :invalid="invalid"
     :required="field.required"
+    :disabled="disabled"
     @update:model-value="emit('update:modelValue', $event)"
   />
 
@@ -84,6 +107,7 @@ function checkedValue(event: Event) {
     :described-by="describedBy"
     :invalid="invalid"
     :required="field.required"
+    :disabled="disabled"
     @update:model-value="emit('update:modelValue', $event)"
   />
 
@@ -96,6 +120,7 @@ function checkedValue(event: Event) {
     :value="String(modelValue ?? '')"
     :aria-describedby="describedBy"
     :aria-invalid="invalid || undefined"
+    :disabled="disabled"
     @input="textValue"
   />
 
@@ -109,6 +134,7 @@ function checkedValue(event: Event) {
     :value="String(modelValue ?? '')"
     :aria-describedby="describedBy"
     :aria-invalid="invalid || undefined"
+    :disabled="disabled"
     autocomplete="off"
     @input="textValue"
   />
@@ -139,8 +165,31 @@ function checkedValue(event: Event) {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--block) 12%, transparent);
 }
 
+.field-control:disabled {
+  cursor: not-allowed;
+  border-color: var(--rule);
+  background: var(--surface-sunk);
+  color: var(--ink-soft);
+}
+
 .field-control--area { resize: vertical; }
 .field-control--code { font-family: var(--font-mono); font-size: 12px; }
+
+.field-readonly {
+  display: block;
+  width: 100%;
+  min-height: 38px;
+  padding: 9px 11px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface-sunk);
+  color: var(--ink);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.field-readonly--empty { color: var(--ink-faint); font-style: italic; }
 
 .check-control {
   display: flex;
@@ -158,4 +207,6 @@ function checkedValue(event: Event) {
   margin: 0;
   accent-color: var(--accent);
 }
+
+.check-control input:disabled { cursor: not-allowed; }
 </style>

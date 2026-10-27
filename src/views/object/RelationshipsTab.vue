@@ -6,7 +6,7 @@
  * and upstream below are read from the same records -- the inverse is never a
  * second row, which is why a relationship can never disagree with itself.
  */
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import Btn from '../../components/ui/Btn.vue'
@@ -14,38 +14,96 @@ import Chip from '../../components/ui/Chip.vue'
 import Empty from '../../components/ui/Empty.vue'
 import Panel from '../../components/ui/Panel.vue'
 import * as api from '../../lib/api'
+import { useSession } from '../../stores/session'
 
-const props = defineProps<{ node: string }>()
+const props = defineProps<{ node: string; identity?: api.NodeRow }>()
 const emit = defineEmits<{ changed: [] }>()
+const session = useSession()
 
 const loading = ref(true)
+const loadingMore = ref(false)
 const error = ref('')
+const pageError = ref('')
 const outbound = ref<api.EdgeView[]>([])
 const inbound = ref<api.EdgeView[]>([])
 const dependencies = ref<api.DependencyView | null>(null)
 const adopting = ref('')
 const notice = ref('')
+const nextCursor = ref<string | null>(null)
+let loadRequest = 0
+const canAuthor = computed(() =>
+  props.identity
+    ? session.can('author', props.identity.object_kind, props.identity.object_type)
+    : session.can('author'),
+)
+
+const businessOutbound = computed(() =>
+  outbound.value.filter((edge) => !api.isCapabilityRelationship(edge)),
+)
+const businessInbound = computed(() =>
+  inbound.value.filter((edge) => !api.isCapabilityRelationship(edge)),
+)
+const relationshipDependencies = computed(
+  () =>
+    dependencies.value?.items.filter(
+      (dependency) => !api.isCapabilityRelationship(dependency),
+    ) ?? [],
+)
 
 async function load() {
+  const request = ++loadRequest
+  const node = props.node
   loading.value = true
   error.value = ''
+  pageError.value = ''
+  notice.value = ''
+  outbound.value = []
+  inbound.value = []
+  dependencies.value = null
   try {
     const [result, dependencyResult] = await Promise.all([
-      api.traverse(props.node),
-      api.getDependencies(props.node),
+      api.traverse(node),
+      api.getDependencies(node),
     ])
+    if (request !== loadRequest) return
     outbound.value = result.outbound
     inbound.value = result.inbound
+    nextCursor.value = result.next_cursor
     dependencies.value = dependencyResult
   } catch (caught) {
+    if (request !== loadRequest) return
     error.value = caught instanceof Error ? caught.message : 'We could not load this item’s connections.'
   } finally {
-    loading.value = false
+    if (request === loadRequest) loading.value = false
   }
 }
 
+async function loadMore() {
+  if (!nextCursor.value || loadingMore.value) return
+  const request = loadRequest
+  loadingMore.value = true
+  pageError.value = ''
+  try {
+    const result = await api.traverse(props.node, nextCursor.value)
+    if (request !== loadRequest) return
+    appendUnique(outbound.value, result.outbound)
+    appendUnique(inbound.value, result.inbound)
+    nextCursor.value = result.next_cursor
+  } catch (caught) {
+    if (request !== loadRequest) return
+    pageError.value = caught instanceof Error ? caught.message : 'More connections could not be loaded.'
+  } finally {
+    if (request === loadRequest) loadingMore.value = false
+  }
+}
+
+function appendUnique(target: api.EdgeView[], rows: api.EdgeView[]) {
+  const existing = new Set(target.map((edge) => `${edge.link_definition}:${edge.link}`))
+  target.push(...rows.filter((edge) => !existing.has(`${edge.link_definition}:${edge.link}`)))
+}
+
 async function adopt(dependency: api.DependencyRow) {
-  if (!dependency.available_revision) return
+  if (!dependency.available_revision || !canAuthor.value) return
   adopting.value = dependency.name
   error.value = ''
   notice.value = ''
@@ -69,16 +127,18 @@ watch(() => props.node, load)
   <div class="rel">
     <p v-if="error" class="rel__error" role="alert">{{ error }}</p>
     <p v-if="notice" class="rel__notice" role="status">{{ notice }}</p>
+    <p v-if="loading" class="rel__loading" role="status">Loading connections…</p>
 
-    <Panel
-      v-if="dependencies?.items.length"
+    <template v-if="!loading && !error">
+      <Panel
+      v-if="relationshipDependencies.length"
       title="Versioned dependencies"
-      :note="dependencies.is_draft ? 'Pins shown for the open draft.' : 'Pins used by the active revision.'"
+      :note="dependencies?.is_draft ? 'Pins shown for the open draft.' : 'Pins used by the active revision.'"
       flush
     >
-      <template #actions><Chip>{{ dependencies.items.length }}</Chip></template>
+      <template #actions><Chip>{{ relationshipDependencies.length }}</Chip></template>
       <ul class="dependency-list">
-        <li v-for="dependency in dependencies.items" :key="dependency.name" class="dependency">
+        <li v-for="dependency in relationshipDependencies" :key="dependency.name" class="dependency">
           <div class="dependency__identity">
             <RouterLink :to="{ name: 'object.content', params: { node: dependency.provider_node } }">
               {{ dependency.provider_name }}
@@ -98,20 +158,20 @@ watch(() => props.node, load)
             v-if="dependency.update_available"
             size="sm"
             :loading="adopting === dependency.name"
-            :disabled="Boolean(adopting) && adopting !== dependency.name"
+            :disabled="!canAuthor || (Boolean(adopting) && adopting !== dependency.name)"
             @click="adopt(dependency)"
           >
             Adopt in draft
           </Btn>
         </li>
       </ul>
-    </Panel>
+      </Panel>
 
-    <Panel title="This item connects to" note="Related business items that this item references." flush>
-      <template #actions><Chip>{{ outbound.length }}</Chip></template>
-      <Empty v-if="!loading && !outbound.length" title="No connected items yet" />
+      <Panel title="This item connects to" note="Related business items that this item references." flush>
+      <template #actions><Chip>{{ businessOutbound.length }}</Chip></template>
+      <Empty v-if="!loading && !businessOutbound.length" title="No connected items yet" />
       <ul v-else class="edges">
-        <li v-for="edge in outbound" :key="edge.link">
+        <li v-for="edge in businessOutbound" :key="edge.link">
           <div class="edge">
             <Chip mono tone="kind">{{ edge.label }}</Chip>
             <RouterLink :to="{ name: 'object', params: { node: edge.other } }" class="edge__other">
@@ -123,13 +183,13 @@ watch(() => props.node, load)
           </div>
         </li>
       </ul>
-    </Panel>
+      </Panel>
 
-    <Panel title="Items that connect here" note="Other business items that depend on or reference this one." flush>
-      <template #actions><Chip>{{ inbound.length }}</Chip></template>
-      <Empty v-if="!loading && !inbound.length" title="No items connect here yet" />
+      <Panel title="Items that connect here" note="Other business items that depend on or reference this one." flush>
+      <template #actions><Chip>{{ businessInbound.length }}</Chip></template>
+      <Empty v-if="!loading && !businessInbound.length" title="No items connect here yet" />
       <ul v-else class="edges">
-        <li v-for="edge in inbound" :key="edge.link">
+        <li v-for="edge in businessInbound" :key="edge.link">
           <div class="edge">
             <Chip mono tone="kind">{{ edge.label }}</Chip>
             <RouterLink :to="{ name: 'object', params: { node: edge.other } }" class="edge__other">
@@ -141,7 +201,15 @@ watch(() => props.node, load)
           </div>
         </li>
       </ul>
-    </Panel>
+      </Panel>
+
+      <div v-if="nextCursor || pageError" class="rel__pagination">
+        <p v-if="pageError" role="alert">{{ pageError }}</p>
+        <Btn v-if="nextCursor" size="sm" :disabled="loadingMore" @click="loadMore">
+          {{ loadingMore ? 'Loading…' : 'Load more connections' }}
+        </Btn>
+      </div>
+    </template>
   </div>
 </template>
 
@@ -169,6 +237,17 @@ watch(() => props.node, load)
   color: var(--allow);
   font-size: 12.5px;
 }
+
+.rel__loading { color: var(--ink-soft); font-size: 12.5px; }
+
+.rel__pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.rel__pagination p { color: var(--block); font-size: 12px; }
 
 .dependency-list { margin: 0; padding: 0; list-style: none; }
 .dependency + .dependency { border-top: 1px solid var(--rule); }

@@ -65,6 +65,62 @@ export type NodeRow = {
   modified: string
 }
 
+export type LandscapeItem = {
+  name: string
+  display_name?: string | null
+  object_kind: string
+  kind_name?: string | null
+  object_type: string
+  type_name?: string | null
+  type_revision?: string | null
+  lifecycle_state?: string | null
+  current_content_revision?: string | null
+  effective_from?: string | null
+  effective_to?: string | null
+  governance_state?: ContentRevisionRow['governance_state'] | null
+  business_version?: number | null
+  needs_attention?: boolean | 0 | 1
+  modified: string
+}
+
+export type LandscapeArea = {
+  object_kind: string
+  name: string
+  description?: string | null
+  object_count: number
+  template_count: number
+  attention_count: number
+  draft_count: number
+  release_count: number
+}
+
+export type LandscapePath = {
+  source_kind: string
+  target_kind: string
+  connection_count: number
+  relationships?: string[]
+}
+
+export type LandscapeSnapshot = {
+  audience?: string | null
+  summary: {
+    area_count: number
+    object_count: number
+    template_count: number
+    attention_count: number
+    draft_count: number
+    release_count: number
+  }
+  areas: LandscapeArea[]
+  paths: LandscapePath[]
+  attention: LandscapeItem[]
+  items: LandscapeItem[]
+  next_cursor?: string | null
+  page_size: number
+  overlays: { object_kind: string; semantic_role: string }[]
+  excluded_kinds: string[]
+}
+
 export type ContractField = {
   field_key: string
   field_id: string
@@ -154,7 +210,21 @@ export type Capabilities = {
   user: string
   deployment: Record<string, boolean>
   by_kind: Record<string, Record<string, boolean>>
+  by_type?: Record<string, Record<string, boolean>>
   readable_kinds: string[]
+}
+
+export type AudienceLensRow = {
+  name: string
+  audience?: string | null
+  label?: string | null
+  lens_name?: string | null
+  description?: string | null
+  object_nodes?: string[] | string | null
+  object_kinds?: string[] | string | null
+  object_types?: string[] | string | null
+  enabled?: boolean | 0 | 1
+  display_order?: number
 }
 
 export type EdgeView = {
@@ -196,6 +266,12 @@ export type ConnectionRow = {
   dependent_endpoint?: 'Source' | 'Target' | null
   dependent_revision?: string | null
   provider_revision?: string | null
+}
+
+export const BUSINESS_CAPABILITY_LINK = 'LedgerObjectHasBusinessCapability'
+
+export function isCapabilityRelationship(edge: { link_definition: string }) {
+  return edge.link_definition === BUSINESS_CAPABILITY_LINK
 }
 
 export type AccessCapability = 'read' | 'author' | 'publish' | 'govern'
@@ -388,6 +464,27 @@ export const listNodes = () =>
     orderBy: 'modified desc',
   })
 
+export const getNode = async (node: string) => {
+  const rows = await list<NodeRow>('BankObjectNode', {
+    fields: [
+      'name',
+      'object_kind',
+      'object_type',
+      'type_revision',
+      'content_doctype',
+      'display_name',
+      'lifecycle_state',
+      'current_content_revision',
+      'effective_from',
+      'effective_to',
+      'modified',
+    ],
+    filters: { name: node },
+    limit: 1,
+  })
+  return rows[0] ?? null
+}
+
 export const listLinkDefinitions = () =>
   list<LinkDefinitionRow>('BankLinkDefinition', {
     fields: [
@@ -434,10 +531,37 @@ export const listContentRevisions = () =>
 
 export const getContent = (node: string) => query<ContentView>(`${NS}.api.content.get_content`, { node })
 
-export const traverse = (node: string) =>
-  query<{ node: string; outbound: EdgeView[]; inbound: EdgeView[] }>(`${NS}.api.link.traverse`, { node })
+export async function traverse(node: string, cursor?: string) {
+  const page = await query<{
+    node: string
+    outbound: EdgeView[]
+    inbound: EdgeView[]
+    next_cursor?: string | null
+    page_size?: number
+  }>(`${NS}.api.link.traverse`, { node, cursor, page_size: 50 })
+  return {
+    node,
+    outbound: page.outbound ?? [],
+    inbound: page.inbound ?? [],
+    next_cursor: page.next_cursor ?? null,
+    page_size: page.page_size ?? 50,
+  }
+}
 
-export const listConnections = () => query<ConnectionRow[]>(`${NS}.api.link.list_connections`)
+export async function listConnections(cursor?: string) {
+  const result = await query<
+    | ConnectionRow[]
+    | { items: ConnectionRow[]; next_cursor?: string | null; page_size?: number }
+  >(`${NS}.api.link.list_connections`, { cursor, page_size: 50 })
+  if (Array.isArray(result)) {
+    return { items: result, next_cursor: null, page_size: result.length }
+  }
+  return {
+    items: result.items ?? [],
+    next_cursor: result.next_cursor ?? null,
+    page_size: result.page_size ?? 50,
+  }
+}
 
 export const getDependencies = (node: string) =>
   query<DependencyView>(`${NS}.api.versioning.get_dependencies`, { node })
@@ -488,6 +612,74 @@ export const previewImpact = (operation: string, subject: string) =>
   query<ImpactReport>(`${NS}.api.governance.preview_impact`, { operation, subject })
 
 export const myCapabilities = () => query<Capabilities>(`${NS}.api.governance.my_capabilities`)
+
+/**
+ * Audience lenses are an optional presentation layer. Deployments that have
+ * not enabled the endpoint fall back to the unfiltered "Entire bank" lens in
+ * the client; authorization continues to come from capabilities.
+ */
+export async function listAudienceLenses() {
+  const rows: AudienceLensRow[] = []
+  let cursor: string | undefined
+
+  do {
+    const result = await query<
+      | AudienceLensRow[]
+      | { items: AudienceLensRow[]; next_cursor?: string | null }
+    >(`${NS}.api.landscape.list_audience_lenses`, { cursor, page_size: 100 })
+    if (Array.isArray(result)) return result
+    rows.push(
+      ...(result.items ?? []).map((row) => ({
+        ...row,
+        name: row.audience || row.name,
+        label: row.label || row.name,
+      })),
+    )
+    cursor = result.next_cursor || undefined
+  } while (cursor)
+
+  return rows
+}
+
+export function getLandscapeSnapshot(input: {
+  audience?: string
+  objectKinds?: string[]
+  objectTypes?: string[]
+  search?: string
+  lifecycleStates?: string[]
+  effectiveOn?: string
+  cursor?: string
+  pageSize?: number
+} = {}) {
+  return query<LandscapeSnapshot>(`${NS}.api.landscape.get_landscape_snapshot`, {
+    audience: input.audience,
+    object_kinds: input.objectKinds?.length ? JSON.stringify(input.objectKinds) : undefined,
+    object_types: input.objectTypes?.length ? JSON.stringify(input.objectTypes) : undefined,
+    search: input.search?.trim() || undefined,
+    lifecycle_states: input.lifecycleStates?.length
+      ? JSON.stringify(input.lifecycleStates)
+      : undefined,
+    effective_on: input.effectiveOn,
+    cursor: input.cursor,
+    page_size: input.pageSize ?? 50,
+  })
+}
+
+export async function listObjectTypesForKind(objectKind: string) {
+  const rows: ObjectTypeRow[] = []
+  let cursor: string | undefined
+
+  do {
+    const result = await query<{ items: ObjectTypeRow[]; next_cursor?: string | null }>(
+      `${NS}.object_type_api.list_object_types`,
+      { object_kind: objectKind, enabled: 1, cursor, page_size: 100 },
+    )
+    rows.push(...(result.items ?? []))
+    cursor = result.next_cursor || undefined
+  } while (cursor)
+
+  return rows
+}
 
 /* ---------- commands ---------- */
 

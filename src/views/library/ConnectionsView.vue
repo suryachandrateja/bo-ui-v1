@@ -9,9 +9,12 @@ import Panel from '../../components/ui/Panel.vue'
 import * as api from '../../lib/api'
 
 const loading = ref(true)
+const loadingMore = ref(false)
 const error = ref('')
+const pageError = ref('')
 const search = ref('')
 const connections = ref<api.ConnectionRow[]>([])
+const nextCursor = ref<string | null>(null)
 
 const visibleConnections = computed(() => {
   const term = search.value.trim().toLowerCase()
@@ -36,12 +39,35 @@ onMounted(loadConnections)
 async function loadConnections() {
   loading.value = true
   error.value = ''
+  pageError.value = ''
   try {
-    connections.value = await api.listConnections()
+    const page = await api.listConnections()
+    connections.value = page.items
+    nextCursor.value = page.next_cursor
   } catch (caught) {
     error.value = caught instanceof Error ? caught.message : 'We could not load connections.'
   } finally {
     loading.value = false
+  }
+}
+
+async function loadMore() {
+  if (!nextCursor.value || loadingMore.value) return
+  loadingMore.value = true
+  pageError.value = ''
+  try {
+    const page = await api.listConnections(nextCursor.value)
+    const existing = new Set(connections.value.map((connection) => `${connection.link_definition}:${connection.link}`))
+    connections.value.push(
+      ...page.items.filter(
+        (connection) => !existing.has(`${connection.link_definition}:${connection.link}`),
+      ),
+    )
+    nextCursor.value = page.next_cursor
+  } catch (caught) {
+    pageError.value = caught instanceof Error ? caught.message : 'More connections could not be loaded.'
+  } finally {
+    loadingMore.value = false
   }
 }
 
@@ -59,14 +85,14 @@ function effectivePeriod(connection: api.ConnectionRow) {
   <section class="library-activity" aria-labelledby="library-connections-heading">
     <header class="library-activity__head">
       <div class="library-activity__heading">
-        <RouterLink :to="{ name: 'library' }" class="library-back">
+        <RouterLink :to="{ name: 'landscape' }" class="library-back">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12.5 4-6 6 6 6" /></svg>
-          Library
+          Landscape
         </RouterLink>
         <h1 id="library-connections-heading">Connections</h1>
       </div>
       <span class="library-activity__count" aria-live="polite">
-        {{ loading ? 'Loading' : `${visibleConnections.length} of ${connections.length}` }}
+        {{ loading ? 'Loading' : `${visibleConnections.length} shown · ${connections.length} loaded` }}
       </span>
     </header>
 
@@ -165,6 +191,13 @@ function effectivePeriod(connection: api.ConnectionRow) {
           </tr>
         </tbody>
       </table>
+
+      <div v-if="nextCursor || pageError" class="library-pagination">
+        <p v-if="pageError" role="alert">{{ pageError }}</p>
+        <Btn v-if="nextCursor" size="sm" :disabled="loadingMore" @click="loadMore">
+          {{ loadingMore ? 'Loading…' : 'Load more' }}
+        </Btn>
+      </div>
     </Panel>
   </section>
 </template>

@@ -107,6 +107,20 @@
   text-align: center;
 }
 
+.library-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 14px;
+  border-top: 1px solid var(--rule);
+}
+
+.library-pagination p {
+  color: var(--block);
+  font-size: 12px;
+}
+
 .library-error {
   display: flex;
   align-items: center;

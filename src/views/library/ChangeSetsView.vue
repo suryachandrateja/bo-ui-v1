@@ -50,9 +50,9 @@ onMounted(load)
   <section class="library-activity" aria-labelledby="change-sets-heading">
     <header class="library-activity__head">
       <div class="library-activity__heading">
-        <RouterLink :to="{ name: 'library' }" class="library-back">
+        <RouterLink :to="{ name: 'landscape' }" class="library-back">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12.5 4-6 6 6 6" /></svg>
-          Library
+          Landscape
         </RouterLink>
         <h1 id="change-sets-heading">Change sets</h1>
       </div>

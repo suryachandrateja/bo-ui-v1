@@ -3,12 +3,17 @@ import { RouterLink } from 'vue-router'
 </script>
 
 <template>
-  <section class="template-home" aria-labelledby="templates-heading">
+  <section class="template-home" aria-labelledby="design-heading">
     <header class="template-home__head">
-      <h1 id="templates-heading">Templates</h1>
+      <p class="eyebrow">Model governance</p>
+      <h1 id="design-heading">Design</h1>
+      <p>
+        Configure the business areas, reusable object templates, and relationship types that
+        shape this bank’s operating model.
+      </p>
     </header>
 
-    <nav class="template-home__grid" aria-label="Template destinations">
+    <nav class="template-home__grid" aria-label="Design destinations">
       <RouterLink :to="{ name: 'templates.collections' }" class="template-home__card">
         <span class="template-home__mark template-home__mark--kind" aria-hidden="true">
           <svg viewBox="0 0 24 24">
@@ -17,7 +22,10 @@ import { RouterLink } from 'vue-router'
             <rect x="4" y="17" width="16" height="2" rx="1" />
           </svg>
         </span>
-        <h2>Business object collections</h2>
+        <div class="template-home__copy">
+          <h2>Business areas</h2>
+          <p>Define the object categories available in this client’s landscape.</p>
+        </div>
         <svg class="template-home__arrow" viewBox="0 0 20 20" aria-hidden="true">
           <path d="m7 4 6 6-6 6" />
         </svg>
@@ -32,7 +40,10 @@ import { RouterLink } from 'vue-router'
             <path d="M16.5 13v7M13 16.5h7" />
           </svg>
         </span>
-        <h2>Business object templates</h2>
+        <div class="template-home__copy">
+          <h2>Object templates</h2>
+          <p>Govern the fields and version rules shared by each kind of object.</p>
+        </div>
         <svg class="template-home__arrow" viewBox="0 0 20 20" aria-hidden="true">
           <path d="m7 4 6 6-6 6" />
         </svg>
@@ -46,7 +57,10 @@ import { RouterLink } from 'vue-router'
             <path d="m16.5 7.5 1-1a3.5 3.5 0 0 1 5 5l-3 3a3.5 3.5 0 0 1-5 0" />
           </svg>
         </span>
-        <h2>Connection templates</h2>
+        <div class="template-home__copy">
+          <h2>Relationship types</h2>
+          <p>Describe how business objects connect, depend on, and influence one another.</p>
+        </div>
         <svg class="template-home__arrow" viewBox="0 0 20 20" aria-hidden="true">
           <path d="m7 4 6 6-6 6" />
         </svg>
@@ -62,9 +76,21 @@ import { RouterLink } from 'vue-router'
   gap: 28px;
 }
 
+.template-home__head {
+  display: flex;
+  max-width: 72ch;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .template-home__head h1 {
   font-size: 30px;
   letter-spacing: -0.025em;
+}
+
+.template-home__head > p:last-child {
+  color: var(--ink-soft);
+  font-size: 13.5px;
 }
 
 .template-home__grid {
@@ -96,10 +122,19 @@ import { RouterLink } from 'vue-router'
   box-shadow: var(--shadow);
 }
 
+.template-home__copy { min-width: 0; }
+
 .template-home__card h2 {
   min-width: 0;
   font-size: 16px;
   line-height: 1.25;
+}
+
+.template-home__copy p {
+  margin-top: 6px;
+  color: var(--ink-soft);
+  font-size: 11.5px;
+  line-height: 1.45;
 }
 
 .template-home__mark {

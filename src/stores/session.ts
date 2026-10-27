@@ -60,11 +60,12 @@ export const useSession = defineStore('session', () => {
     status.value = 'guest'
   }
 
-  /** Whether the user may perform `capability`, optionally within one Kind. */
-  function can(capability: string, kind?: string) {
+  /** Whether the user may perform `capability`, optionally within one Kind or Type. */
+  function can(capability: string, kind?: string, type?: string) {
     const caps = capabilities.value
     if (!caps) return false
     if (caps.deployment[capability]) return true
+    if (type && caps.by_type?.[type]?.[capability]) return true
     if (!kind) return false
     return Boolean(caps.by_kind[kind]?.[capability])
   }

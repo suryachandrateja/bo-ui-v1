@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 
 import FieldControl from '../../components/object/FieldControl.vue'
 import Btn from '../../components/ui/Btn.vue'
 import Panel from '../../components/ui/Panel.vue'
 import * as api from '../../lib/api'
+import { useSession } from '../../stores/session'
 
 type FormRow = Record<string, unknown>
 type FormGroup = {
@@ -16,8 +18,9 @@ type FormGroup = {
   fields: api.ContractField[]
 }
 
-const props = defineProps<{ node: string }>()
+const props = defineProps<{ node: string; identity?: api.NodeRow }>()
 const emit = defineEmits<{ changed: [] }>()
+const session = useSession()
 
 const loading = ref(true)
 const error = ref('')
@@ -28,6 +31,12 @@ const rootValues = ref<FormRow>({})
 const repeatableValues = ref<Record<string, FormRow[]>>({})
 const fieldErrors = ref<Record<string, string>>({})
 const baseline = ref('')
+let loadRequest = 0
+const editable = computed(() =>
+  props.identity
+    ? session.can('author', props.identity.object_kind, props.identity.object_type)
+    : session.can('author'),
+)
 
 const groups = computed<FormGroup[]>(() => {
   const grouped = new Map<string, FormGroup>()
@@ -86,29 +95,54 @@ function initialize(source: Record<string, unknown>) {
 }
 
 async function load() {
+  const request = ++loadRequest
+  const node = props.node
   loading.value = true
   error.value = ''
   notice.value = ''
+  view.value = null
+  rootValues.value = {}
+  repeatableValues.value = {}
   fieldErrors.value = {}
+  baseline.value = ''
   try {
-    const next = await api.getContent(props.node)
+    const next = await api.getContent(node)
+    if (request !== loadRequest) return
     view.value = next
     initialize(next.draft?.content ?? next.pending?.content ?? next.published?.content ?? {})
   } catch (caught) {
+    if (request !== loadRequest) return
     error.value = caught instanceof Error ? caught.message : 'We could not load these details.'
   } finally {
-    loading.value = false
+    if (request === loadRequest) loading.value = false
   }
 }
 
-onMounted(load)
+function warnBeforeUnload(event: BeforeUnloadEvent) {
+  if (!dirty.value) return
+  event.preventDefault()
+}
+
+onMounted(() => {
+  window.addEventListener('beforeunload', warnBeforeUnload)
+  load()
+})
+onBeforeUnmount(() => window.removeEventListener('beforeunload', warnBeforeUnload))
 watch(() => props.node, load)
+
+function confirmDiscard() {
+  if (!dirty.value) return true
+  return window.confirm('You have unsaved configuration changes. Leave without saving?')
+}
+
+onBeforeRouteLeave(confirmDiscard)
+onBeforeRouteUpdate(confirmDiscard)
 
 function formSnapshot() {
   return JSON.stringify({ root: rootValues.value, repeatable: repeatableValues.value })
 }
 
-const dirty = computed(() => !loading.value && formSnapshot() !== baseline.value)
+const dirty = computed(() => editable.value && !loading.value && formSnapshot() !== baseline.value)
 
 function emptyRow(group: FormGroup) {
   return Object.fromEntries(
@@ -196,6 +230,7 @@ function buildPayload() {
 }
 
 async function save() {
+  if (!editable.value) return
   const payload = buildPayload()
   const invalidPath = Object.keys(fieldErrors.value)[0]
   if (invalidPath) {
@@ -230,9 +265,14 @@ async function save() {
     </template>
 
     <p v-if="error" class="msg msg--error" role="alert">{{ error }}</p>
-    <p v-if="loading" class="msg" role="status">Loading fields…</p>
+    <p v-else-if="loading" class="msg" role="status">Loading fields…</p>
 
-    <form v-else class="form" @submit.prevent="save">
+    <template v-else>
+      <p v-if="!editable" class="msg msg--readonly">
+        You have read-only access to this configuration. Its current values remain visible below.
+      </p>
+
+      <form class="form" @submit.prevent="save">
       <p v-if="!groups.length" class="empty-state">
         This template does not define any editable fields yet.
       </p>
@@ -259,6 +299,7 @@ async function save() {
             <header class="repeatable-row__head">
               <h3>{{ group.label }} {{ rowIndex + 1 }}</h3>
               <button
+                v-if="editable"
                 type="button"
                 class="remove-button"
                 :aria-label="`Remove ${group.label} ${rowIndex + 1}`"
@@ -280,6 +321,7 @@ async function save() {
                   :control-id="controlId(group, field, rowIndex)"
                   :described-by="describedBy(group, field, rowIndex)"
                   :invalid="Boolean(fieldErrors[fieldPath(group, field, rowIndex)])"
+                  :disabled="!editable"
                 />
                 <p
                   v-if="field.instructions"
@@ -299,7 +341,9 @@ async function save() {
             </div>
           </article>
 
-          <Btn size="sm" type="button" @click="addRow(group)">Add {{ group.label.toLowerCase() }}</Btn>
+          <Btn v-if="editable" size="sm" type="button" @click="addRow(group)">
+            Add {{ group.label.toLowerCase() }}
+          </Btn>
         </template>
 
         <div v-else class="field-grid">
@@ -314,6 +358,7 @@ async function save() {
               :control-id="controlId(group, field)"
               :described-by="describedBy(group, field)"
               :invalid="Boolean(fieldErrors[fieldPath(group, field)])"
+              :disabled="!editable"
             />
             <p v-if="field.instructions" :id="helpId(group, field)" class="form-field__help">
               {{ field.instructions }}
@@ -329,10 +374,18 @@ async function save() {
         </div>
       </fieldset>
 
-      <div v-if="groups.length" class="form__actions">
-        <Btn type="submit" variant="primary" :loading="saving" :disabled="!dirty">Save</Btn>
+      <div v-if="editable && groups.length" class="form__actions">
+        <Btn
+          type="submit"
+          variant="primary"
+          :loading="saving"
+          :disabled="!dirty"
+        >
+          Save
+        </Btn>
       </div>
-    </form>
+      </form>
+    </template>
   </Panel>
 </template>
 
@@ -349,6 +402,14 @@ async function save() {
   border-radius: var(--radius);
   background: var(--block-wash);
   color: var(--block);
+}
+
+.msg--readonly {
+  margin-bottom: 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--surface-sunk);
 }
 
 .save-state {

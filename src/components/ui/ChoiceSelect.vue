@@ -181,6 +181,10 @@ const groupedOptions = computed(() => {
   font-size: 12px;
 }
 
+@media (pointer: coarse) {
+  .choice-select__trigger--compact { min-height: 44px; }
+}
+
 .choice-select__trigger--placeholder { color: var(--ink-faint); }
 
 .choice-select__value {

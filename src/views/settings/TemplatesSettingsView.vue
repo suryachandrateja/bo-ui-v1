@@ -70,7 +70,7 @@ function stateTone(state: api.ObjectTypeRow['definition_state']) {
       <div class="settings-activity__heading">
         <RouterLink :to="{ name: 'templates' }" class="settings-back">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5" /></svg>
-          Templates
+          Design
         </RouterLink>
         <h1 id="templates-heading">Business object templates</h1>
       </div>

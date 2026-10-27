@@ -116,9 +116,9 @@ function sourceLabel(source: api.IdentityRow['source']) {
   <section class="library-activity identity-directory" aria-labelledby="identity-directory-heading">
     <header class="library-activity__head identity-directory__head">
       <div class="library-activity__heading">
-        <RouterLink :to="{ name: 'library' }" class="library-back">
+        <RouterLink :to="{ name: 'landscape' }" class="library-back">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12.5 4-6 6 6 6" /></svg>
-          Library
+          Landscape
         </RouterLink>
         <h1 id="identity-directory-heading">Identity &amp; access</h1>
       </div>
