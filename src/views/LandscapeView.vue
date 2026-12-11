@@ -4,6 +4,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import ConnectedModel from '../components/landscape/ConnectedModel.vue'
+import LandscapeNav from '../components/landscape/LandscapeNav.vue'
 import Btn from '../components/ui/Btn.vue'
 import Chip from '../components/ui/Chip.vue'
 import ChoiceSelect from '../components/ui/ChoiceSelect.vue'
@@ -12,7 +13,7 @@ import Panel from '../components/ui/Panel.vue'
 import * as api from '../lib/api'
 import { ENTIRE_BANK_LENS_ID, useAudienceLens } from '../stores/audienceLens'
 
-type CollectionSummary = {
+type ObjectKindSummary = {
   name: string
   label: string
   description: string
@@ -33,7 +34,7 @@ const EMPTY_SUMMARY: api.LandscapeSnapshot['summary'] = {
 const route = useRoute()
 const router = useRouter()
 const lensStore = useAudienceLens()
-const { activeLens } = storeToRefs(lensStore)
+const { activeLens, backendAvailable: savedLensesAvailable } = storeToRefs(lensStore)
 
 const loading = ref(true)
 const loadingMore = ref(false)
@@ -41,40 +42,62 @@ const error = ref('')
 const snapshot = ref<api.LandscapeSnapshot | null>(null)
 const nodes = ref<api.LandscapeItem[]>([])
 const objectTypes = ref<api.ObjectTypeRow[]>([])
+const classificationValues = ref<api.ClassificationValueRow[]>([])
 const nextCursor = ref<string | null>(null)
 const filteredTotal = ref(0)
 const loadMoreError = ref('')
 const search = ref(String(route.query.q ?? ''))
+const kindFilter = ref(String(route.query.kind ?? ''))
 const typeFilter = ref(String(route.query.type ?? ''))
+const classificationFilter = ref(String(route.query.classification ?? ''))
 let landscapeRequest = 0
 
 const routeKind = computed(() => String(route.params.kind ?? ''))
-const audience = computed(() =>
-  activeLens.value.id === ENTIRE_BANK_LENS_ID ? undefined : activeLens.value.id,
+const isBusinessObjects = computed(() => route.name === 'landscape.objects')
+const browseMode = computed(() => Boolean(routeKind.value) || isBusinessObjects.value)
+const browseKind = computed(() => routeKind.value || kindFilter.value)
+const selectedLens = computed(() =>
+  activeLens.value.id === ENTIRE_BANK_LENS_ID || !savedLensesAvailable.value
+    ? undefined
+    : activeLens.value.id,
+)
+const legacyAudience = computed(() =>
+  activeLens.value.id !== ENTIRE_BANK_LENS_ID && !savedLensesAvailable.value
+    ? activeLens.value.audiences[0]?.name
+    : undefined,
 )
 const summary = computed(() => snapshot.value?.summary ?? EMPTY_SUMMARY)
 const typeLabels = computed(
   () => new Map(objectTypes.value.map((type) => [type.name, type.type_name || type.name])),
 )
 
-const collections = computed<CollectionSummary[]>(() =>
+const objectKinds = computed<ObjectKindSummary[]>(() =>
   (snapshot.value?.areas ?? []).map((area) => ({
     name: area.object_kind,
     label: area.name || area.object_kind,
-    description: area.description?.trim() || 'A configured area of the banking landscape.',
+    description: area.description?.trim() || 'A supported object kind in the banking landscape.',
     objectCount: area.object_count,
     templateCount: area.template_count,
     attentionCount: area.attention_count,
   })),
 )
 
-const currentCollection = computed(() =>
-  collections.value.find((collection) => collection.name === routeKind.value),
+const currentObjectKind = computed(() =>
+  objectKinds.value.find((objectKind) => objectKind.name === routeKind.value),
 )
 const singularLabel = computed(
-  () => currentCollection.value?.label || routeKind.value || 'Business object',
+  () => currentObjectKind.value?.label || routeKind.value || 'Business object',
 )
 const pluralLabel = computed(() => pluralizeLabel(singularLabel.value))
+const browseKindLabel = computed(
+  () =>
+    currentObjectKind.value?.label ||
+    objectKinds.value.find((objectKind) => objectKind.name === kindFilter.value)?.label ||
+    singularLabel.value,
+)
+const kindOptions = computed(() =>
+  objectKinds.value.map((objectKind) => ({ label: objectKind.label, value: objectKind.name })),
+)
 const availableTemplates = computed(() => {
   const names = new Set(objectTypes.value.map((type) => type.name))
   for (const node of nodes.value) names.add(node.object_type)
@@ -83,14 +106,32 @@ const availableTemplates = computed(() => {
 const typeOptions = computed(() =>
   availableTemplates.value.map((type) => ({ label: typeLabelByName(type), value: type })),
 )
+const classificationOptions = computed(() =>
+  [...classificationValues.value]
+    .sort((left, right) =>
+      (left.scheme_label || left.scheme).localeCompare(right.scheme_label || right.scheme) ||
+      left.label.localeCompare(right.label),
+    )
+    .map((value) => ({
+      value: value.name,
+      label: value.label,
+      group: value.scheme_label || value.scheme,
+    })),
+)
 const visibleNodes = computed(() => nodes.value)
+const hasBrowseFilters = computed(() =>
+  Boolean(search.value || kindFilter.value || typeFilter.value || classificationFilter.value),
+)
 const attentionNodes = computed(() => snapshot.value?.attention.slice(0, 6) ?? [])
 const inProgressCount = computed(() => summary.value.draft_count)
 const awaitingReleaseCount = computed(() => summary.value.release_count)
 const countLabel = computed(() => {
   if (loading.value) return 'Loading'
+  if (isBusinessObjects.value) {
+    return `${filteredTotal.value} ${filteredTotal.value === 1 ? 'business object' : 'business objects'}`
+  }
   if (!routeKind.value) {
-    return `${collections.value.length} ${collections.value.length === 1 ? 'area' : 'areas'}`
+    return `${objectKinds.value.length} ${objectKinds.value.length === 1 ? 'object kind' : 'object kinds'}`
   }
   return `${filteredTotal.value} ${filteredTotal.value === 1 ? singularLabel.value : pluralLabel.value}`
 })
@@ -100,48 +141,73 @@ onMounted(() => {
 })
 
 watch(
-  () => [route.query.q, route.query.type],
-  ([q, type]) => {
+  () => [route.query.q, route.query.kind, route.query.type, route.query.classification],
+  ([q, kind, type, classification]) => {
     search.value = String(q ?? '')
+    kindFilter.value = String(kind ?? '')
     typeFilter.value = String(type ?? '')
+    classificationFilter.value = String(classification ?? '')
   },
 )
 
-watch([search, typeFilter], ([q, type]) => {
-  if (!routeKind.value) return
+watch([search, kindFilter, typeFilter, classificationFilter], ([q, kind, type, classification]) => {
+  if (!browseMode.value) return
   const query: Record<string, string> = {}
   if (q.trim()) query.q = q.trim()
+  if (isBusinessObjects.value && kind) query.kind = kind
   if (type) query.type = type
+  if (classification) query.classification = classification
   if (JSON.stringify(query) !== JSON.stringify(route.query)) void router.replace({ query })
 })
 
 watch(
-  () => [routeKind.value, route.query.q, route.query.type, activeLens.value.id],
+  () => [route.name, routeKind.value, route.query.q, route.query.kind, route.query.type, route.query.classification, activeLens.value.id],
   () => void loadLandscape(),
 )
 
 async function loadLandscape() {
   const request = ++landscapeRequest
   const kind = routeKind.value
+  const requestedKind = kind || (isBusinessObjects.value ? String(route.query.kind ?? '') : '')
   const requestedSearch = String(route.query.q ?? '')
   const requestedType = String(route.query.type ?? '')
+  const requestedClassification = String(route.query.classification ?? '')
   loading.value = true
   error.value = ''
   loadMoreError.value = ''
   try {
-    const [home, detail, typeRows] = await Promise.all([
-      api.getLandscapeSnapshot({ audience: audience.value, pageSize: 50 }),
-      kind
-        ? api.getLandscapeSnapshot({
-            audience: audience.value,
-            objectKinds: [kind],
+    const [home, valueRows] = await Promise.all([
+      api.getLandscapeSnapshot({
+        lens: selectedLens.value,
+        audience: legacyAudience.value,
+        pageSize: 50,
+      }),
+      classificationValues.value.length
+        ? Promise.resolve(classificationValues.value)
+        : api.listClassificationValues({ states: ['Active'], includeUsageCounts: false }),
+    ])
+    if (request !== landscapeRequest) return
+    classificationValues.value = valueRows
+
+    const requestedKinds = requestedKind
+      ? [requestedKind]
+      : isBusinessObjects.value
+        ? home.areas.map((area) => area.object_kind)
+        : undefined
+    const [detail, typeRows] = browseMode.value
+      ? await Promise.all([
+          api.getLandscapeSnapshot({
+            lens: selectedLens.value,
+            audience: legacyAudience.value,
+            objectKinds: requestedKinds,
             objectTypes: requestedType ? [requestedType] : undefined,
+            classificationValues: requestedClassification ? [requestedClassification] : undefined,
             search: requestedSearch,
             pageSize: 50,
-          })
-        : Promise.resolve(null),
-      kind ? api.listObjectTypesForKind(kind) : Promise.resolve([]),
-    ])
+          }),
+          requestedKind ? api.listObjectTypesForKind(requestedKind) : Promise.resolve([]),
+        ])
+      : [null, []]
     if (request !== landscapeRequest) return
 
     snapshot.value = home
@@ -162,17 +228,23 @@ async function loadLandscape() {
 }
 
 async function loadMore() {
-  if (!routeKind.value || !nextCursor.value || loadingMore.value) return
+  if (!browseMode.value || !nextCursor.value || loadingMore.value) return
   const request = landscapeRequest
   const cursor = nextCursor.value
   loadingMore.value = true
   loadMoreError.value = ''
   try {
     const page = await api.getLandscapeSnapshot({
-      audience: audience.value,
-      objectKinds: [routeKind.value],
+      lens: selectedLens.value,
+      audience: legacyAudience.value,
+      objectKinds: browseKind.value
+        ? [browseKind.value]
+        : isBusinessObjects.value
+          ? objectKinds.value.map((objectKind) => objectKind.name)
+          : undefined,
       objectTypes: typeFilter.value ? [typeFilter.value] : undefined,
       search: search.value,
+      classificationValues: classificationFilter.value ? [classificationFilter.value] : undefined,
       cursor,
       pageSize: 50,
     })
@@ -195,10 +267,12 @@ function resetLens() {
 
 function clearFilters() {
   search.value = ''
+  kindFilter.value = ''
   typeFilter.value = ''
+  classificationFilter.value = ''
 }
 
-function itemState(node: api.LandscapeItem) {
+function changeState(node: api.LandscapeItem) {
   if (node.governance_state === 'Draft') {
     return { label: 'Changes in progress', tone: 'draft' as const }
   }
@@ -208,8 +282,14 @@ function itemState(node: api.LandscapeItem) {
   if (node.governance_state === 'Scheduled') {
     return { label: 'Scheduled', tone: 'warn' as const }
   }
-  if (node.current_content_revision) return { label: 'Current', tone: 'published' as const }
-  return { label: 'Ready to complete', tone: 'neutral' as const }
+  return { label: 'No open change', tone: 'neutral' as const }
+}
+
+function objectState(node: api.LandscapeItem) {
+  return {
+    label: node.lifecycle_state || 'Not set',
+    tone: node.lifecycle_state ? ('published' as const) : ('neutral' as const),
+  }
 }
 
 function typeLabelByName(type: string) {
@@ -218,6 +298,14 @@ function typeLabelByName(type: string) {
 
 function updateDate(node: api.LandscapeItem) {
   return node.modified.slice(0, 10)
+}
+
+function matchedAudiences(node: api.LandscapeItem) {
+  return node.matched_audiences ?? []
+}
+
+function classificationLabel(item: api.ClassificationReference) {
+  return `${item.scheme_label || item.scheme}: ${item.label}`
 }
 
 function plural(count: number, singular: string) {
@@ -234,29 +322,37 @@ function pluralizeLabel(label: string) {
 
 <template>
   <section class="landscape" aria-labelledby="landscape-heading">
+    <LandscapeNav />
     <header class="landscape__head">
       <div class="landscape__heading">
         <RouterLink v-if="routeKind" :to="{ name: 'landscape' }" class="landscape__back">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12.5 4-6 6 6 6" /></svg>
           Banking landscape
         </RouterLink>
-        <p v-else class="eyebrow">Operating model</p>
-        <h1 id="landscape-heading">{{ routeKind ? pluralLabel : 'Banking landscape' }}</h1>
+        <p v-else class="eyebrow">{{ isBusinessObjects ? 'Landscape' : 'Operating model' }}</p>
+        <h1 id="landscape-heading">
+          {{ routeKind ? pluralLabel : isBusinessObjects ? 'Business objects' : 'Banking landscape' }}
+        </h1>
         <p class="landscape__intro">
-          <template v-if="routeKind && currentCollection">{{ currentCollection.description }}</template>
-          <template v-else-if="routeKind">Browse this configured area and its governed objects.</template>
-          <template v-else>See the bank’s configured business areas, governed objects, and work that needs attention.</template>
+          <template v-if="routeKind && currentObjectKind">{{ currentObjectKind.description }}</template>
+          <template v-else-if="routeKind">Browse this object kind and its governed business objects.</template>
+          <template v-else-if="isBusinessObjects">Find governed bank objects across every supported Object Kind.</template>
+          <template v-else>Explore the bank’s governed business objects, their relationships, and work that needs attention.</template>
         </p>
       </div>
       <div class="landscape__context">
         <span class="landscape__count" aria-live="polite">{{ countLabel }}</span>
-        <span v-if="!routeKind" class="landscape__lens">Viewing <strong>{{ activeLens.label }}</strong></span>
+        <span class="landscape__lens">Viewing <strong>{{ activeLens.label }}</strong></span>
+        <span v-if="activeLens.audiences.length" class="landscape__traits">
+          <span>{{ activeLens.matchMode }}</span>
+          {{ activeLens.audiences.map((item) => item.label).join(' + ') }}
+        </span>
       </div>
     </header>
 
     <template v-if="loading">
       <p class="sr-only" role="status">Loading the banking landscape…</p>
-      <Panel v-if="routeKind" flush>
+      <Panel v-if="browseMode" flush>
         <p class="landscape-state">Loading {{ pluralLabel.toLowerCase() }}…</p>
       </Panel>
       <template v-else>
@@ -277,11 +373,11 @@ function pluralizeLabel(label: string) {
       <Btn size="sm" @click="loadLandscape">Try again</Btn>
     </div>
 
-    <template v-else-if="routeKind">
+    <template v-else-if="browseMode">
       <Empty
-        v-if="!currentCollection"
-        title="This business area is not configured"
-        hint="It may have been renamed, disabled, or removed. Return to the landscape to choose an available area."
+        v-if="routeKind && !currentObjectKind"
+        title="This object kind is not available"
+        hint="It may have been renamed, disabled, or removed. Return to the landscape to choose an available object kind."
       >
         <RouterLink :to="{ name: 'landscape' }" class="landscape-link-button">View landscape</RouterLink>
       </Empty>
@@ -303,20 +399,42 @@ function pluralizeLabel(label: string) {
             />
           </div>
 
-          <div v-if="availableTemplates.length > 1" class="landscape-filter-type">
-            <label class="sr-only" for="landscape-type-filter">Filter by template</label>
+          <div v-if="isBusinessObjects" class="landscape-filter-type">
+            <label class="sr-only" for="landscape-kind-filter">Filter by Object Kind</label>
+            <ChoiceSelect
+              id="landscape-kind-filter"
+              v-model="kindFilter"
+              :options="kindOptions"
+              placeholder="All Object Kinds"
+              compact
+            />
+          </div>
+
+          <div v-if="browseKind && availableTemplates.length > 1" class="landscape-filter-type">
+            <label class="sr-only" for="landscape-type-filter">Filter by Object Type</label>
             <ChoiceSelect
               :key="routeKind"
               id="landscape-type-filter"
               v-model="typeFilter"
               :options="typeOptions"
-              :placeholder="`All ${singularLabel.toLowerCase()} templates`"
+              :placeholder="`All ${browseKindLabel} Object Types`"
+              compact
+            />
+          </div>
+
+          <div v-if="classificationOptions.length" class="landscape-filter-type">
+            <label class="sr-only" for="landscape-classification-filter">Filter by business classification</label>
+            <ChoiceSelect
+              id="landscape-classification-filter"
+              v-model="classificationFilter"
+              :options="classificationOptions"
+              placeholder="All classifications"
               compact
             />
           </div>
 
           <button
-            v-if="search || typeFilter"
+            v-if="hasBrowseFilters"
             type="button"
             class="landscape-filter-clear"
             @click="clearFilters"
@@ -328,17 +446,24 @@ function pluralizeLabel(label: string) {
         <Empty
           v-if="!visibleNodes.length"
           :title="
-            search || typeFilter
+            hasBrowseFilters
               ? `No ${pluralLabel.toLowerCase()} match your filters`
+              : selectedLens
+                ? `No ${pluralLabel.toLowerCase()} are included in ${activeLens.label}`
               : `No ${pluralLabel.toLowerCase()} yet`
           "
           :hint="
-            search || typeFilter
+            hasBrowseFilters
               ? 'Try another search or clear the filters.'
-              : 'Use New item to add the first governed object in this area.'
+              : selectedLens
+                ? 'Choose another view, or return to the entire bank view.'
+              : isBusinessObjects
+                ? 'Use New item to add the first governed business object.'
+                : 'Use New item to add the first governed object of this kind.'
           "
         >
-          <Btn v-if="search || typeFilter" size="sm" @click="clearFilters">Clear filters</Btn>
+          <Btn v-if="hasBrowseFilters" size="sm" @click="clearFilters">Clear filters</Btn>
+          <Btn v-if="selectedLens" size="sm" @click="resetLens">Show entire bank</Btn>
         </Empty>
 
         <Panel v-else flush>
@@ -347,10 +472,14 @@ function pluralizeLabel(label: string) {
             <thead>
               <tr>
                 <th scope="col">{{ singularLabel }}</th>
+                <th v-if="isBusinessObjects" scope="col">Object Kind</th>
                 <th scope="col">Code</th>
-                <th scope="col">Template</th>
+                <th scope="col">Object Type</th>
                 <th scope="col">Business version</th>
-                <th scope="col">Status</th>
+                <th scope="col">Object state</th>
+                <th scope="col">Change status</th>
+                <th scope="col">Classifications</th>
+                <th v-if="selectedLens" scope="col">Applies through</th>
                 <th scope="col">Updated</th>
               </tr>
             </thead>
@@ -364,13 +493,40 @@ function pluralizeLabel(label: string) {
                     {{ node.display_name || node.name }}
                   </RouterLink>
                 </td>
+                <td v-if="isBusinessObjects" data-label="Object Kind">{{ node.kind_name || node.object_kind }}</td>
                 <td data-label="Code" class="landscape-code">{{ node.name }}</td>
-                <td data-label="Template">{{ typeLabelByName(node.object_type) }}</td>
+                <td data-label="Object Type">{{ node.type_name || typeLabelByName(node.object_type) }}</td>
                 <td data-label="Business version" class="tnum">
                   {{ node.business_version ?? '—' }}
                 </td>
-                <td data-label="Status">
-                  <Chip :tone="itemState(node).tone">{{ itemState(node).label }}</Chip>
+                <td data-label="Object state">
+                  <Chip :tone="objectState(node).tone">{{ objectState(node).label }}</Chip>
+                </td>
+                <td data-label="Change status">
+                  <Chip :tone="changeState(node).tone">{{ changeState(node).label }}</Chip>
+                </td>
+                <td data-label="Classifications">
+                  <span v-if="node.classifications?.length" class="landscape-provenance">
+                    <Chip v-for="item in node.classifications.slice(0, 2)" :key="`${item.scheme}-${item.name}`">
+                      {{ classificationLabel(item) }}
+                    </Chip>
+                    <small v-if="node.classifications.length > 2">+{{ node.classifications.length - 2 }}</small>
+                  </span>
+                  <span v-else class="landscape-provenance__empty">None</span>
+                </td>
+                <td v-if="selectedLens" data-label="Applies through">
+                  <span v-if="matchedAudiences(node).length" class="landscape-provenance">
+                    <Chip
+                      v-for="audienceItem in matchedAudiences(node).slice(0, 2)"
+                      :key="audienceItem.name"
+                    >
+                      {{ audienceItem.label }}
+                    </Chip>
+                    <small v-if="matchedAudiences(node).length > 2">
+                      +{{ matchedAudiences(node).length - 2 }}
+                    </small>
+                  </span>
+                  <span v-else class="landscape-provenance__empty">Not reported</span>
                 </td>
                 <td data-label="Updated" class="tnum">{{ updateDate(node) }}</td>
               </tr>
@@ -389,9 +545,9 @@ function pluralizeLabel(label: string) {
     <template v-else>
       <div class="landscape-metrics" aria-label="Landscape summary">
         <article class="metric-card">
-          <span class="metric-card__label">Configured areas</span>
-          <strong>{{ collections.length }}</strong>
-          <span>in this lens</span>
+          <span class="metric-card__label">Object kinds</span>
+          <strong>{{ objectKinds.length }}</strong>
+          <span>in this view</span>
         </article>
         <article class="metric-card">
           <span class="metric-card__label">Governed objects</span>
@@ -411,16 +567,16 @@ function pluralizeLabel(label: string) {
       </div>
 
       <Empty
-        v-if="!collections.length"
+        v-if="!objectKinds.length"
         :title="
           activeLens.id === ENTIRE_BANK_LENS_ID
-            ? 'No business areas are configured yet'
-            : `No business areas are included in ${activeLens.label}`
+            ? 'No object kinds are available yet'
+            : `No object kinds are included in ${activeLens.label}`
         "
         :hint="
           activeLens.id === ENTIRE_BANK_LENS_ID
-            ? 'Publish a collection definition to establish the first area of the landscape.'
-            : 'Choose another lens, or return to the entire bank view.'
+            ? 'Enable a supported object kind and publish an Object Type to establish the landscape.'
+            : 'Choose another view, or return to the entire bank view.'
         "
       >
         <Btn v-if="activeLens.id !== ENTIRE_BANK_LENS_ID" size="sm" @click="resetLens">
@@ -430,7 +586,7 @@ function pluralizeLabel(label: string) {
 
       <template v-else>
         <ConnectedModel
-          :areas="collections"
+          :areas="objectKinds"
           :paths="snapshot?.paths ?? []"
         />
 
@@ -438,29 +594,29 @@ function pluralizeLabel(label: string) {
           <div class="landscape-section__head">
             <div>
               <p class="eyebrow">Configured model</p>
-              <h2 id="areas-heading">Business areas</h2>
+              <h2 id="areas-heading">Business objects by kind</h2>
             </div>
-            <p>Open an area to find its governed objects and templates.</p>
+            <p>Open an object kind to find its governed objects and Object Types.</p>
           </div>
 
           <div class="area-grid">
             <RouterLink
-              v-for="(collection, index) in collections"
-              :key="collection.name"
-              :to="{ name: 'landscape.kind', params: { kind: collection.name } }"
+              v-for="(objectKind, index) in objectKinds"
+              :key="objectKind.name"
+              :to="{ name: 'landscape.kind', params: { kind: objectKind.name } }"
               class="area-card"
             >
               <span class="area-card__mark" :class="`area-card__mark--${(index % 4) + 1}`" aria-hidden="true">
-                {{ collection.label.slice(0, 1) }}
+                {{ objectKind.label.slice(0, 1) }}
               </span>
               <div class="area-card__body">
-                <h3>{{ pluralizeLabel(collection.label) }}</h3>
-                <p>{{ collection.description }}</p>
+                <h3>{{ pluralizeLabel(objectKind.label) }}</h3>
+                <p>{{ objectKind.description }}</p>
                 <div class="area-card__meta">
-                  <span>{{ plural(collection.objectCount, 'object') }}</span>
-                  <span>{{ plural(collection.templateCount, 'template') }}</span>
-                  <Chip v-if="collection.attentionCount" tone="draft">
-                    {{ collection.attentionCount }} to review
+                  <span>{{ plural(objectKind.objectCount, 'object') }}</span>
+                  <span>{{ plural(objectKind.templateCount, 'Object Type') }}</span>
+                  <Chip v-if="objectKind.attentionCount" tone="draft">
+                    {{ objectKind.attentionCount }} to review
                   </Chip>
                 </div>
               </div>
@@ -473,21 +629,24 @@ function pluralizeLabel(label: string) {
 
         <Panel
           title="Work needing attention"
-          note="Draft, approved, scheduled, and incomplete objects in the selected lens."
+          note="Draft, approved, scheduled, and incomplete objects in the selected view."
           flush
         >
           <Empty
             v-if="!attentionNodes.length"
             title="Nothing needs attention"
-            hint="Every object in this lens is current."
+            hint="Every object in this view is current."
           />
           <table v-else class="library-table landscape-attention-table">
             <caption>Work needing attention</caption>
             <thead>
               <tr>
                 <th scope="col">Object</th>
-                <th scope="col">Business area</th>
-                <th scope="col">Status</th>
+                <th scope="col">Object kind</th>
+                <th scope="col">Object state</th>
+                <th scope="col">Change status</th>
+                <th scope="col">Classifications</th>
+                <th v-if="selectedLens" scope="col">Applies through</th>
                 <th scope="col">Updated</th>
               </tr>
             </thead>
@@ -502,9 +661,35 @@ function pluralizeLabel(label: string) {
                   </RouterLink>
                   <span class="library-table__secondary">{{ node.name }}</span>
                 </td>
-                <td data-label="Business area">{{ node.object_kind }}</td>
-                <td data-label="Status">
-                  <Chip :tone="itemState(node).tone">{{ itemState(node).label }}</Chip>
+                <td data-label="Object kind">{{ node.object_kind }}</td>
+                <td data-label="Object state">
+                  <Chip :tone="objectState(node).tone">{{ objectState(node).label }}</Chip>
+                </td>
+                <td data-label="Change status">
+                  <Chip :tone="changeState(node).tone">{{ changeState(node).label }}</Chip>
+                </td>
+                <td data-label="Classifications">
+                  <span v-if="node.classifications?.length" class="landscape-provenance">
+                    <Chip v-for="item in node.classifications.slice(0, 2)" :key="`${item.scheme}-${item.name}`">
+                      {{ classificationLabel(item) }}
+                    </Chip>
+                    <small v-if="node.classifications.length > 2">+{{ node.classifications.length - 2 }}</small>
+                  </span>
+                  <span v-else class="landscape-provenance__empty">None</span>
+                </td>
+                <td v-if="selectedLens" data-label="Applies through">
+                  <span v-if="matchedAudiences(node).length" class="landscape-provenance">
+                    <Chip
+                      v-for="audienceItem in matchedAudiences(node).slice(0, 2)"
+                      :key="audienceItem.name"
+                    >
+                      {{ audienceItem.label }}
+                    </Chip>
+                    <small v-if="matchedAudiences(node).length > 2">
+                      +{{ matchedAudiences(node).length - 2 }}
+                    </small>
+                  </span>
+                  <span v-else class="landscape-provenance__empty">Not reported</span>
                 </td>
                 <td data-label="Updated" class="tnum">{{ updateDate(node) }}</td>
               </tr>
@@ -583,6 +768,38 @@ function pluralizeLabel(label: string) {
 
 .landscape__count { font-variant-numeric: tabular-nums; }
 .landscape__lens strong { color: var(--ink-soft); font-weight: 600; }
+
+.landscape__traits {
+  display: inline-flex;
+  max-width: 44ch;
+  align-items: center;
+  gap: 6px;
+  text-align: right;
+}
+
+.landscape__traits span {
+  padding: 1px 5px;
+  border: 1px solid var(--accent-soft);
+  border-radius: var(--radius-sm);
+  background: var(--accent-wash);
+  color: var(--accent-strong);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.landscape-provenance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.landscape-provenance small,
+.landscape-provenance__empty {
+  color: var(--ink-faint);
+  font-size: 10.5px;
+}
 
 .landscape-metrics {
   display: grid;
@@ -837,19 +1054,24 @@ function pluralizeLabel(label: string) {
   text-decoration: none;
 }
 
-@media (max-width: 1000px) {
+@media (max-width: 1100px) {
   .landscape-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .area-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
   .landscape-object-table,
   .landscape-object-table tbody,
   .landscape-object-table tr,
-  .landscape-object-table td {
+  .landscape-object-table td,
+  .landscape-attention-table,
+  .landscape-attention-table tbody,
+  .landscape-attention-table tr,
+  .landscape-attention-table td {
     display: block;
     width: 100%;
   }
 
-  .landscape-object-table thead {
+  .landscape-object-table thead,
+  .landscape-attention-table thead {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -858,7 +1080,8 @@ function pluralizeLabel(label: string) {
     clip: rect(0, 0, 0, 0);
   }
 
-  .landscape-object-table tbody tr {
+  .landscape-object-table tbody tr,
+  .landscape-attention-table tbody tr {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px 16px;
@@ -866,9 +1089,12 @@ function pluralizeLabel(label: string) {
     border-bottom: 1px solid var(--rule);
   }
 
-  .landscape-object-table tbody tr:last-child { border-bottom: 0; }
-  .landscape-object-table tbody td { min-width: 0; padding: 0; border: 0; }
-  .landscape-object-table tbody td::before {
+  .landscape-object-table tbody tr:last-child,
+  .landscape-attention-table tbody tr:last-child { border-bottom: 0; }
+  .landscape-object-table tbody td,
+  .landscape-attention-table tbody td { min-width: 0; padding: 0; border: 0; }
+  .landscape-object-table tbody td::before,
+  .landscape-attention-table tbody td::before {
     display: block;
     margin-bottom: 3px;
     color: var(--ink-faint);
@@ -884,6 +1110,7 @@ function pluralizeLabel(label: string) {
 @media (max-width: 680px) {
   .landscape__head { align-items: flex-start; flex-direction: column; gap: 10px; }
   .landscape__context { align-items: flex-start; }
+  .landscape__traits { text-align: left; }
   .landscape-section__head { align-items: flex-start; flex-direction: column; gap: 5px; }
   .landscape-metrics { grid-template-columns: minmax(0, 1fr); }
   .metric-card { min-height: 104px; }
@@ -896,7 +1123,8 @@ function pluralizeLabel(label: string) {
 }
 
 @media (max-width: 420px) {
-  .landscape-object-table tbody tr { grid-template-columns: minmax(0, 1fr); }
+  .landscape-object-table tbody tr,
+  .landscape-attention-table tbody tr { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (pointer: coarse) {

@@ -8,21 +8,31 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
+    AdministrationNav: typeof import('./src/components/administration/AdministrationNav.vue')['default']
     AudienceLensSwitcher: typeof import('./src/components/shell/AudienceLensSwitcher.vue')['default']
     Btn: typeof import('./src/components/ui/Btn.vue')['default']
     Chip: typeof import('./src/components/ui/Chip.vue')['default']
     ChoiceSelect: typeof import('./src/components/ui/ChoiceSelect.vue')['default']
+    ConfigurationFlow: typeof import('./src/components/data-platform/ConfigurationFlow.vue')['default']
     ConfirmDialog: typeof import('./src/components/ui/ConfirmDialog.vue')['default']
     ConnectedModel: typeof import('./src/components/landscape/ConnectedModel.vue')['default']
+    DataPlatformNav: typeof import('./src/components/data-platform/DataPlatformNav.vue')['default']
+    DefinitionHeader: typeof import('./src/components/data-platform/DefinitionHeader.vue')['default']
     Empty: typeof import('./src/components/ui/Empty.vue')['default']
     FieldControl: typeof import('./src/components/object/FieldControl.vue')['default']
     Identifier: typeof import('./src/components/ui/Identifier.vue')['default']
     ImpactPreview: typeof import('./src/components/ui/ImpactPreview.vue')['default']
+    LandscapeNav: typeof import('./src/components/landscape/LandscapeNav.vue')['default']
     LinkedRecordSelect: typeof import('./src/components/object/LinkedRecordSelect.vue')['default']
     NewItemDialog: typeof import('./src/components/NewItemDialog.vue')['default']
+    ObjectClassificationsEditor: typeof import('./src/components/object/ObjectClassificationsEditor.vue')['default']
     Panel: typeof import('./src/components/ui/Panel.vue')['default']
     ProvenanceLayer: typeof import('./src/components/ui/ProvenanceLayer.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
+    RuleApplicationTestEditor: typeof import('./src/components/data-platform/RuleApplicationTestEditor.vue')['default']
+    RuleContractEditor: typeof import('./src/components/data-platform/RuleContractEditor.vue')['default']
+    RuleExpressionEditor: typeof import('./src/components/data-platform/RuleExpressionEditor.vue')['default']
+    RuleTestEditor: typeof import('./src/components/data-platform/RuleTestEditor.vue')['default']
   }
 }

@@ -9,54 +9,48 @@ import * as api from '../lib/api'
 const props = defineProps<{ node: string }>()
 
 const identity = ref<api.NodeRow | null>(null)
-const systemFields = ref<api.ContractField[]>([])
 const content = ref<api.ContentView | null>(null)
-const outbound = ref<api.EdgeView[]>([])
-const inbound = ref<api.EdgeView[]>([])
 const error = ref('')
 const loading = ref(true)
-const graphUnavailable = ref(false)
-const graphHasMore = ref(false)
 let loadRequest = 0
 
 const TABS = [
   { name: 'object.overview', label: 'Overview' },
-  { name: 'object.capabilities', label: 'Capabilities' },
-  { name: 'object.relationships', label: 'Connections' },
   { name: 'object.content', label: 'Configuration' },
+  { name: 'object.relationships', label: 'Connections' },
   { name: 'object.history', label: 'Changes' },
 ]
 
-const state = computed(() => {
+const changeState = computed(() => {
   if (content.value?.draft) return { label: 'Changes in progress', tone: 'draft' as const }
   if (content.value?.pending?.governance_state === 'Scheduled') {
     return { label: 'Scheduled', tone: 'warn' as const }
   }
   if (content.value?.pending) return { label: 'Approved', tone: 'allow' as const }
-  if (!identity.value?.current_content_revision) return { label: 'Ready to complete', tone: 'neutral' as const }
-  return { label: identity.value.lifecycle_state || 'Current', tone: 'published' as const }
+  return { label: 'No open change', tone: 'neutral' as const }
 })
+
+const objectState = computed(() => ({
+  label: identity.value?.lifecycle_state || 'Not set',
+  tone: identity.value?.lifecycle_state ? ('published' as const) : ('neutral' as const),
+}))
 
 const displayedVersion = computed(
   () => content.value?.draft ?? content.value?.pending ?? content.value?.published,
 )
 
-const capabilityCount = computed(() => {
-  const count = [...outbound.value, ...inbound.value].filter(api.isCapabilityRelationship).length
-  return graphHasMore.value ? `${count}+` : String(count)
-})
-
-const connectionCount = computed(() => {
-  const count = [...outbound.value, ...inbound.value].filter(
-    (edge) => !api.isCapabilityRelationship(edge),
-  ).length
-  return graphHasMore.value ? `${count}+` : String(count)
-})
+const objectTypeLabel = computed(
+  () => content.value?.object_type_label || identity.value?.object_type || 'Object Type',
+)
 
 const effectivePeriod = computed(() => {
   if (!identity.value?.effective_from && !identity.value?.effective_to) return 'No date restriction'
   return `${identity.value.effective_from || 'Any time'} – ${identity.value.effective_to || 'Open ended'}`
 })
+
+function kindDestination(objectKind: string) {
+  return { name: 'landscape.kind', params: { kind: objectKind } }
+}
 
 async function load() {
   const request = ++loadRequest
@@ -66,27 +60,16 @@ async function load() {
   error.value = ''
   if (isNavigation) {
     identity.value = null
-    systemFields.value = []
     content.value = null
-    outbound.value = []
-    inbound.value = []
-    graphUnavailable.value = false
-    graphHasMore.value = false
   }
   try {
-    const [identityResult, contentResult, graphResult] = await Promise.all([
+    const [identityResult, contentResult] = await Promise.all([
       api.getNode(node),
       api.getContent(node),
-      api.traverse(node).catch(() => null),
     ])
     if (request !== loadRequest) return
     identity.value = identityResult
-    systemFields.value = contentResult.contract
     content.value = contentResult
-    outbound.value = graphResult?.outbound ?? []
-    inbound.value = graphResult?.inbound ?? []
-    graphUnavailable.value = !graphResult
-    graphHasMore.value = Boolean(graphResult?.next_cursor)
     if (!identity.value) error.value = 'This item is not available in your landscape.'
   } catch (caught) {
     if (request !== loadRequest) return
@@ -107,7 +90,7 @@ watch(() => props.node, load)
       <span aria-hidden="true">/</span>
       <RouterLink
         v-if="identity"
-        :to="{ name: 'landscape.kind', params: { kind: identity.object_kind } }"
+        :to="kindDestination(identity.object_kind)"
       >
         {{ identity.object_kind }}
       </RouterLink>
@@ -125,10 +108,17 @@ watch(() => props.node, load)
           <div class="object__title">
             <div class="object__context">
               <span>{{ identity.object_kind }}</span>
-              <span aria-hidden="true">/</span>
-              <span>{{ identity.object_type }}</span>
             </div>
             <h1>{{ identity.display_name || identity.name }}</h1>
+            <p class="object__governing-type">
+              <span>Object Type</span>
+              <RouterLink
+                :to="{ name: 'templates.objects.detail', params: { objectKind: identity.object_kind, objectType: identity.object_type } }"
+                :aria-label="`Open Object Type ${objectTypeLabel}`"
+              >
+                {{ objectTypeLabel }}
+              </RouterLink>
+            </p>
             <p v-if="displayedVersion" class="object__version">
               Business version {{ displayedVersion.business_version }}
               <span aria-hidden="true">·</span>
@@ -139,20 +129,16 @@ watch(() => props.node, load)
 
         <dl class="object__summary-facts">
           <div>
-            <dt>Status</dt>
-            <dd><Chip :tone="state.tone">{{ state.label }}</Chip></dd>
+            <dt>Object state</dt>
+            <dd><Chip :tone="objectState.tone">{{ objectState.label }}</Chip></dd>
+          </div>
+          <div>
+            <dt>Change status</dt>
+            <dd><Chip :tone="changeState.tone">{{ changeState.label }}</Chip></dd>
           </div>
           <div>
             <dt>Effective period</dt>
             <dd>{{ effectivePeriod }}</dd>
-          </div>
-          <div>
-            <dt>Capabilities</dt>
-            <dd>{{ graphUnavailable ? 'Unavailable' : capabilityCount }}</dd>
-          </div>
-          <div>
-            <dt>Connections</dt>
-            <dd>{{ graphUnavailable ? 'Unavailable' : connectionCount }}</dd>
           </div>
         </dl>
       </header>
@@ -179,7 +165,7 @@ watch(() => props.node, load)
             <dd><Identifier :value="identity.name" /></dd>
           </div>
           <div>
-            <dt>Template version</dt>
+            <dt>Object Type version</dt>
             <dd><Identifier :value="identity.type_revision" /></dd>
           </div>
           <div>
@@ -202,24 +188,6 @@ watch(() => props.node, load)
             <dd>{{ displayedVersion?.revision_number ?? 'Not available yet' }}</dd>
           </div>
         </dl>
-
-        <RouterLink :to="{ name: 'object.contract', params: { node } }" class="system-details__contract">
-          View effective field contract
-        </RouterLink>
-
-        <section v-if="systemFields.length" class="system-fields" aria-labelledby="system-fields-title">
-          <h3 id="system-fields-title">Field sources</h3>
-          <div class="system-fields__list">
-            <div v-for="field in systemFields" :key="field.field_key" class="system-field">
-              <span>
-                <strong>{{ field.label }}</strong>
-                <code>{{ field.field_key }}</code>
-              </span>
-              <span>{{ field.source_layer }}</span>
-              <span>{{ field.overridden_by.length ? `Customized by ${field.overridden_by.join(', ')}` : 'Unchanged' }}</span>
-            </div>
-          </div>
-        </section>
       </details>
     </template>
   </div>
@@ -298,6 +266,35 @@ watch(() => props.node, load)
   font-size: 28px;
   letter-spacing: -0.025em;
 }
+
+.object__governing-type {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 7px;
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.object__governing-type > span {
+  color: var(--ink-faint);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.object__governing-type a {
+  min-width: 0;
+  color: var(--accent-strong);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.object__governing-type a:hover { text-decoration: underline; }
 
 .object__version {
   display: flex;
@@ -415,17 +412,6 @@ watch(() => props.node, load)
 
 .system-details dd { min-width: 0; margin: 0; }
 
-.system-details__contract {
-  display: inline-flex;
-  margin-top: 12px;
-  color: var(--accent-strong);
-  font-size: 11.5px;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.system-details__contract:hover { text-decoration: underline; }
-
 .system-fields {
   margin-top: 14px;
   padding: 16px;
@@ -475,6 +461,7 @@ watch(() => props.node, load)
   .object__summary { flex-direction: column; }
   .object__title h1 { font-size: 24px; }
   .object__summary-facts { grid-template-columns: 1fr; }
+  .tabs { gap: 20px; }
   .system-details dl { grid-template-columns: 1fr; }
 }
 

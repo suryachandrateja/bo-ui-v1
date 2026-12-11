@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 
+import AdministrationNav from '../../components/administration/AdministrationNav.vue'
 import LinkedRecordSelect from '../../components/object/LinkedRecordSelect.vue'
 import Btn from '../../components/ui/Btn.vue'
 import Chip from '../../components/ui/Chip.vue'
@@ -44,8 +45,8 @@ const accessLevels: Array<{
 
 const accessScopes: Array<{ value: api.AccessScope; label: string; description: string }> = [
   { value: 'Deployment', label: 'Entire Ledger', description: 'Every business object.' },
-  { value: 'Object Kind', label: 'Business object type', description: 'One collection.' },
-  { value: 'Object Type', label: 'Template', description: 'Records from one template.' },
+  { value: 'Object Kind', label: 'Object Kind', description: 'One supported object category.' },
+  { value: 'Object Type', label: 'Object Type', description: 'Objects governed by one Object Type.' },
 ]
 
 const nextEnabled = computed(() => !identity.value?.enabled)
@@ -85,7 +86,7 @@ const accessPreview = computed(() => {
   }
   if (scope.value === 'Object Type') {
     const type = objectTypes.value.find((item) => item.name === objectType.value)
-    return `Can ${action} records created from ${type?.type_name || objectType.value || 'the selected template'}.`
+    return `Can ${action} objects governed by ${type?.type_name || objectType.value || 'the selected Object Type'}.`
   }
   return `Can ${action} every business object in Ledger.`
 })
@@ -187,7 +188,7 @@ function grantScopeLabel(grant: api.IdentityAccessGrant) {
     return `Business object type · ${grant.object_kind_label || grant.object_kind}`
   }
   if (grant.scope === 'Object Type') {
-    return `Template · ${grant.object_type_label || grant.object_type}`
+    return `Object Type · ${grant.object_type_label || grant.object_type}`
   }
   return 'Entire Ledger'
 }
@@ -206,6 +207,7 @@ function sourceLabel(source: api.IdentityRow['source']) {
 
 <template>
   <section class="identity-detail" aria-labelledby="identity-detail-heading">
+    <AdministrationNav />
     <header class="library-activity__head">
       <div class="library-activity__heading">
         <RouterLink :to="{ name: 'library.identities' }" class="library-back">
@@ -369,20 +371,20 @@ function sourceLabel(source: api.IdentityRow['source']) {
               v-model="objectKind"
               :options="kindOptions"
               :disabled="accessOptionsLoading"
-              placeholder="Choose a business object type"
+              placeholder="Choose an Object Kind"
               :allow-empty="false"
               required
             />
           </label>
 
           <label v-if="scope === 'Object Type'" class="identity-field" for="grant-object-type">
-            <span class="identity-field__label">Template</span>
+            <span class="identity-field__label">Object Type</span>
             <LinkedRecordSelect
               id="grant-object-type"
               v-model="objectType"
               target-doctype="BankObjectType"
-              label="template"
-              placeholder="Search templates"
+              label="Object Type"
+              placeholder="Search Object Types"
               :static-options="templateOptions"
               :disabled="accessOptionsLoading"
               required

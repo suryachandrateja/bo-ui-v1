@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 
 import FieldControl from '../../components/object/FieldControl.vue'
+import ObjectClassificationsEditor from '../../components/object/ObjectClassificationsEditor.vue'
 import Btn from '../../components/ui/Btn.vue'
 import Panel from '../../components/ui/Panel.vue'
 import * as api from '../../lib/api'
@@ -254,10 +255,15 @@ async function save() {
     saving.value = false
   }
 }
+
+function classificationsChanged() {
+  emit('changed')
+}
 </script>
 
 <template>
-  <Panel title="Details" :note="view ? `Fields defined by ${view.object_type_label}.` : undefined">
+  <div class="configuration">
+  <Panel title="Details" :note="view ? `Fields defined by Object Type ${view.object_type_label}.` : undefined">
     <template #actions>
       <span v-if="saving" class="save-state" role="status">Saving…</span>
       <span v-else-if="dirty" class="save-state save-state--dirty">Unsaved changes</span>
@@ -274,7 +280,7 @@ async function save() {
 
       <form class="form" @submit.prevent="save">
       <p v-if="!groups.length" class="empty-state">
-        This template does not define any editable fields yet.
+        This Object Type does not define any editable fields yet.
       </p>
 
       <fieldset v-for="group in groups" :key="group.key" class="field-group">
@@ -387,9 +393,16 @@ async function save() {
       </form>
     </template>
   </Panel>
+  <ObjectClassificationsEditor
+    :key="view?.draft?.revision || view?.pending?.revision || view?.published?.revision || node"
+    :node="node"
+    @changed="classificationsChanged"
+  />
+  </div>
 </template>
 
 <style scoped>
+.configuration { display: flex; min-width: 0; flex-direction: column; gap: 16px; }
 .msg {
   color: var(--ink-soft);
   font-size: 12.5px;

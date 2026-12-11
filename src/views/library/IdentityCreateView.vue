@@ -2,6 +2,7 @@
 import { computed, reactive, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
+import AdministrationNav from '../../components/administration/AdministrationNav.vue'
 import LinkedRecordSelect from '../../components/object/LinkedRecordSelect.vue'
 import Btn from '../../components/ui/Btn.vue'
 import Panel from '../../components/ui/Panel.vue'
@@ -77,6 +78,7 @@ async function submit() {
 
 <template>
   <section class="identity-create" aria-labelledby="identity-create-heading">
+    <AdministrationNav />
     <header class="library-activity__head">
       <div class="library-activity__heading">
         <RouterLink :to="{ name: 'library.identities' }" class="library-back">

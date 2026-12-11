@@ -89,7 +89,7 @@ async function loadKinds() {
   try {
     kinds.value = await api.listKinds()
   } catch (caught) {
-    loadError.value = caught instanceof Error ? caught.message : 'We could not load business object collections.'
+    loadError.value = caught instanceof Error ? caught.message : 'We could not load supported Object Kinds.'
   } finally {
     loadingKinds.value = false
   }
@@ -167,9 +167,9 @@ function errorFor(id: string) {
 
 function validateBasics() {
   const next: Record<string, string> = {}
-  if (!basics.kind) next['template-kind'] = 'Choose the collection this template belongs to.'
-  if (!basics.name.trim()) next['template-name'] = 'Enter a template name.'
-  if (!basics.code.trim()) next['template-code'] = 'Enter a template code.'
+  if (!basics.kind) next['template-kind'] = 'Choose the Object Kind this type belongs to.'
+  if (!basics.name.trim()) next['template-name'] = 'Enter an Object Type name.'
+  if (!basics.code.trim()) next['template-code'] = 'Enter an Object Type code.'
   else if (!/^[A-Z0-9_-]+$/.test(basics.code)) {
     next['template-code'] = 'Use uppercase letters, numbers, underscores, or hyphens.'
   }
@@ -283,9 +283,13 @@ async function createAndPublish() {
     }
 
     await api.publishObjectType(basics.kind, template.name, template.modified)
-    await router.push({ name: 'templates.objects', query: { created: basics.name.trim() } })
+    await router.push({
+      name: 'templates.objects.detail',
+      params: { objectKind: basics.kind, objectType: template.name },
+      query: { created: '1' },
+    })
   } catch (caught) {
-    submitError.value = caught instanceof Error ? caught.message : 'The template could not be published.'
+    submitError.value = caught instanceof Error ? caught.message : 'The Object Type could not be published.'
   } finally {
     submitting.value = false
   }
@@ -297,12 +301,12 @@ async function createAndPublish() {
     <header class="template-builder__head">
       <RouterLink :to="{ name: 'templates.objects' }" class="settings-back">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5" /></svg>
-        Business object templates
+        Object Types
       </RouterLink>
-      <h1 id="new-object-template-heading">New business object template</h1>
+      <h1 id="new-object-template-heading">New Object Type</h1>
     </header>
 
-    <ol class="template-steps" aria-label="Template creation progress">
+    <ol class="template-steps" aria-label="Object Type creation progress">
       <li :class="{ 'template-steps__active': step === 1, 'template-steps__done': step > 1 }">
         <span>1</span> Basics
       </li>
@@ -332,28 +336,28 @@ async function createAndPublish() {
 
     <form v-if="!loadError" class="template-form" @submit.prevent="step < 3 ? nextStep() : createAndPublish()">
       <fieldset v-show="step === 1" class="template-form__section" :disabled="loadingKinds || submitting">
-        <legend>Template basics</legend>
+        <legend>Object Type basics</legend>
         <div class="template-form__grid">
           <label class="template-field" for="template-kind">
-            <span>Collection</span>
+            <span>Object Kind</span>
             <ChoiceSelect
               id="template-kind"
               v-model="basics.kind"
               :options="kindOptions"
-              placeholder="Choose a collection"
+              placeholder="Choose an Object Kind"
               :allow-empty="false"
               :disabled="loadingKinds"
               :invalid="Boolean(errorFor('template-kind'))"
               described-by="template-kind-hint template-kind-error"
             />
-            <small id="template-kind-hint">Where objects made from this template will appear.</small>
+            <small id="template-kind-hint">The category of bank-owned objects this type defines.</small>
             <small v-if="errorFor('template-kind')" id="template-kind-error" class="template-field__error">
               {{ errorFor('template-kind') }}
             </small>
           </label>
 
           <label class="template-field" for="template-name">
-            <span>Template name</span>
+            <span>Object Type name</span>
             <input
               id="template-name"
               v-model="basics.name"
@@ -378,14 +382,14 @@ async function createAndPublish() {
               autocomplete="off"
               placeholder="Example: ACQ"
             />
-            <small>Used when Ledger assigns codes to objects created from this template.</small>
+            <small>Used when Ledger assigns codes to objects created from this Object Type.</small>
           </label>
         </div>
 
         <details class="template-technical">
           <summary>Technical details</summary>
           <label class="template-field" for="template-code">
-            <span>Template code</span>
+            <span>Object Type code</span>
             <input
               id="template-code"
               v-model="basics.code"
@@ -501,7 +505,7 @@ async function createAndPublish() {
                     :id="`${field.id}-name`"
                     v-model="field.name"
                     type="text"
-                    placeholder="Example: Audience"
+                    placeholder="Example: Account"
                     :aria-invalid="Boolean(errorFor(`${field.id}-name`)) || undefined"
                     :aria-describedby="`${field.id}-name-error`"
                     @input="syncFieldKey(field)"
@@ -589,13 +593,13 @@ async function createAndPublish() {
         <div class="template-form__section-head">
           <div>
             <h2 id="template-review-heading">Review</h2>
-            <p>Publishing makes this template available when creating business objects.</p>
+            <p>Publishing makes this Object Type available when creating business objects. Business classification rules are configured next.</p>
           </div>
         </div>
 
         <dl class="template-review">
-          <div><dt>Template</dt><dd>{{ basics.name }}</dd></div>
-          <div><dt>Collection</dt><dd>{{ basics.kind }}</dd></div>
+          <div><dt>Object Type</dt><dd>{{ basics.name }}</dd></div>
+          <div><dt>Object Kind</dt><dd>{{ basics.kind }}</dd></div>
           <div><dt>Field groups</dt><dd>{{ groups.length }}</dd></div>
           <div><dt>Fields</dt><dd>{{ fieldCount }}</dd></div>
         </dl>

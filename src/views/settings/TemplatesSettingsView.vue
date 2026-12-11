@@ -42,11 +42,11 @@ async function loadTemplates() {
   loading.value = true
   error.value = ''
   try {
-    const [typeRows, kindRows] = await Promise.all([api.listObjectTypes(), api.listKinds()])
-    types.value = typeRows
+    const kindRows = await api.listKinds()
     kinds.value = kindRows
+    types.value = await api.listObjectTypes(kindRows.map((kind) => kind.name))
   } catch (caught) {
-    error.value = caught instanceof Error ? caught.message : 'We could not load templates.'
+    error.value = caught instanceof Error ? caught.message : 'We could not load Object Types.'
   } finally {
     loading.value = false
   }
@@ -72,7 +72,7 @@ function stateTone(state: api.ObjectTypeRow['definition_state']) {
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5" /></svg>
           Design
         </RouterLink>
-        <h1 id="templates-heading">Business object templates</h1>
+        <h1 id="templates-heading">Object Types</h1>
       </div>
       <div class="settings-activity__actions">
         <span class="settings-activity__count" aria-live="polite">
@@ -80,7 +80,7 @@ function stateTone(state: api.ObjectTypeRow['definition_state']) {
         </span>
         <RouterLink :to="{ name: 'templates.objects.new' }" class="settings-create-link">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
-          New template
+          New Object Type
         </RouterLink>
       </div>
     </header>
@@ -108,7 +108,7 @@ function stateTone(state: api.ObjectTypeRow['definition_state']) {
                 id="template-search"
                 v-model="search"
                 type="search"
-                placeholder="Find a template"
+                placeholder="Find an Object Type"
                 autocomplete="off"
                 :disabled="loading"
               />
@@ -116,7 +116,7 @@ function stateTone(state: api.ObjectTypeRow['definition_state']) {
           </label>
 
           <fieldset class="settings-filter" :disabled="loading">
-            <legend>Collection</legend>
+            <legend>Object kind</legend>
             <div class="settings-filter__options">
               <button
                 type="button"
@@ -147,11 +147,11 @@ function stateTone(state: api.ObjectTypeRow['definition_state']) {
           </button>
         </div>
 
-        <p v-if="loading" class="settings-state" role="status">Loading templates…</p>
+        <p v-if="loading" class="settings-state" role="status">Loading Object Types…</p>
 
         <Empty
           v-else-if="!visibleTypes.length"
-          :title="types.length ? 'No templates match these filters' : 'No templates yet'"
+          :title="types.length ? 'No Object Types match these filters' : 'No Object Types yet'"
         >
           <button v-if="types.length" type="button" class="settings-empty-action" @click="clearFilters">
             Clear filters
@@ -159,19 +159,26 @@ function stateTone(state: api.ObjectTypeRow['definition_state']) {
         </Empty>
 
         <table v-else class="settings-table">
-          <caption>Templates available in Ledger</caption>
+          <caption>Object Types available in Ledger</caption>
           <thead>
             <tr>
-              <th scope="col">Template</th>
-              <th scope="col">Collection</th>
+              <th scope="col">Object Type</th>
+              <th scope="col">Object kind</th>
               <th scope="col">Availability</th>
               <th scope="col">System details</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="type in visibleTypes" :key="type.name">
-              <td data-label="Template"><span class="settings-table__name">{{ type.type_name }}</span></td>
-              <td data-label="Collection"><Chip tone="kind">{{ type.object_kind }}</Chip></td>
+              <td data-label="Object Type">
+                <RouterLink
+                  :to="{ name: 'templates.objects.detail', params: { objectKind: type.object_kind, objectType: type.name } }"
+                  class="settings-row-link"
+                >
+                  {{ type.type_name }}
+                </RouterLink>
+              </td>
+              <td data-label="Object kind"><Chip tone="kind">{{ type.object_kind }}</Chip></td>
               <td data-label="Availability">
                 <Chip :tone="stateTone(type.definition_state)">{{ type.definition_state }}</Chip>
               </td>
@@ -179,7 +186,7 @@ function stateTone(state: api.ObjectTypeRow['definition_state']) {
                 <details class="settings-system">
                   <summary>View details</summary>
                   <div class="settings-system__details">
-                    <span>Template record<code>{{ type.name }}</code></span>
+                    <span>Object Type record<code>{{ type.name }}</code></span>
                     <span v-if="type.generated_doctype">
                       Generated document<code>{{ type.generated_doctype }}</code>
                     </span>

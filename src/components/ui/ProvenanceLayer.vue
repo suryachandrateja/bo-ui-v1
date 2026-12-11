@@ -16,8 +16,8 @@ const props = defineProps<{
 }>()
 
 const LABEL: Record<string, string> = {
-  kind: 'Collection',
-  type: 'Template',
+  kind: 'Object Kind',
+  type: 'Object Type',
   object: 'This item',
 }
 

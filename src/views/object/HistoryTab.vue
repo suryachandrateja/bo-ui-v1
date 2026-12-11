@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 
 import Btn from '../../components/ui/Btn.vue'
 import Chip from '../../components/ui/Chip.vue'
@@ -25,11 +25,24 @@ const scheduledFor = ref('')
 const impact = ref<api.ImpactReport | null>(null)
 const impactLoading = ref(false)
 const impactError = ref('')
+const dependencies = ref<api.DependencyView | null>(null)
+const dependencyError = ref('')
+const adopting = ref('')
+const evaluation = ref<api.MetadataEvaluation | null>(null)
+const evaluationAvailable = ref(true)
 let loadRequest = 0
 const canPublish = computed(() =>
   props.identity
     ? session.can('publish', props.identity.object_kind, props.identity.object_type)
     : session.can('publish'),
+)
+const canAuthor = computed(() =>
+  props.identity
+    ? session.can('author', props.identity.object_kind, props.identity.object_type)
+    : session.can('author'),
+)
+const relationshipDependencies = computed(
+  () => dependencies.value?.items.filter((item) => !api.isContextRelationship(item)) ?? [],
 )
 
 const targetRevision = computed(() => view.value?.pending?.revision ?? view.value?.published?.revision ?? '')
@@ -45,12 +58,26 @@ async function load() {
   impact.value = null
   impactLoading.value = false
   impactError.value = ''
+  dependencyError.value = ''
+  dependencies.value = null
+  evaluation.value = null
+  evaluationAvailable.value = true
   businessVersion.value = 1
   scheduledFor.value = ''
   try {
-    const nextView = await api.getContent(node)
+    const [nextView, nextDependencies, nextEvaluation] = await Promise.all([
+      api.getContent(node),
+      api.getDependencies(node).catch((caught) => {
+        dependencyError.value = caught instanceof Error ? caught.message : 'Dependency updates are unavailable.'
+        return null
+      }),
+      api.evaluateMetadata(node).catch(() => null),
+    ])
     if (request !== loadRequest) return
     view.value = nextView
+    dependencies.value = nextDependencies
+    evaluation.value = nextEvaluation
+    evaluationAvailable.value = Boolean(nextEvaluation)
     businessVersion.value = nextView.draft?.business_version ?? nextView.published?.business_version ?? 1
     if (nextView.draft) {
       impactLoading.value = true
@@ -73,6 +100,33 @@ async function load() {
   } finally {
     if (request === loadRequest) loading.value = false
   }
+}
+
+async function adopt(dependency: api.DependencyRow) {
+  if (!dependency.available_revision || !canAuthor.value) return
+  adopting.value = dependency.name
+  error.value = ''
+  notice.value = ''
+  try {
+    await api.adoptDependency(props.node, dependency.name, dependency.available_revision)
+    await load()
+    notice.value = `${dependency.provider_name} was updated in this object’s draft.`
+    emit('changed')
+  } catch (caught) {
+    error.value = caught instanceof Error ? caught.message : 'The dependency could not be updated.'
+  } finally {
+    adopting.value = ''
+  }
+}
+
+function findingSource(finding: api.MetadataEvaluation['findings'][number]) {
+  if (finding.source_type === 'PLATFORM_VALIDATION' || finding.category === 'PLATFORM_INVARIANT') {
+    return 'Platform validation'
+  }
+  if (finding.source_type === 'ADVISORY_CHECK' || finding.category === 'ADVISORY_CHECK') {
+    return 'Advisory check'
+  }
+  return 'Governance policy'
 }
 
 onMounted(load)
@@ -143,7 +197,7 @@ async function coordinate() {
       root_node: node,
       target_revision: revision,
     })
-    await router.push({ name: 'library.change-sets.detail', params: { changeSetId: changeSet.name } })
+    await router.push({ name: 'landscape.change-sets.detail', params: { changeSetId: changeSet.name } })
   } catch (caught) {
     error.value = caught instanceof Error ? caught.message : 'The change set could not be created.'
     working.value = false
@@ -157,10 +211,83 @@ function tone(state: api.ContentRevisionRow['governance_state']) {
   if (state === 'Withdrawn') return 'block' as const
   return state === 'Draft' ? ('draft' as const) : ('neutral' as const)
 }
+
+function classificationsFor(entry: api.ContentRevisionRow) {
+  if (entry.classifications) return entry.classifications
+  const revisions = [view.value?.draft, view.value?.pending, view.value?.published]
+  return revisions.find((candidate) => candidate?.revision === entry.name)?.classifications ?? []
+}
 </script>
 
 <template>
   <div class="history-stack">
+    <Panel
+      v-if="relationshipDependencies.length || dependencyError"
+      title="Dependency updates"
+      :note="dependencies?.is_draft ? 'Pins shown for the open draft.' : 'Review newer versions and adopt them into a draft when appropriate.'"
+      flush
+    >
+      <p v-if="dependencyError" class="hist__error" role="alert">{{ dependencyError }}</p>
+      <ul v-else class="dependency-list">
+        <li v-for="dependency in relationshipDependencies" :key="dependency.name" class="dependency">
+          <div class="dependency__identity">
+            <RouterLink :to="{ name: 'object.overview', params: { node: dependency.provider_node } }">
+              {{ dependency.provider_name }}
+            </RouterLink>
+            <span>{{ dependency.provider_kind || 'Business object' }}</span>
+          </div>
+          <div class="dependency__pin">
+            <span>Current pin</span>
+            <strong>Business v{{ dependency.pinned_business_version }} · Revision {{ dependency.pinned_revision_number }}</strong>
+          </div>
+          <div v-if="dependency.update_available" class="dependency__available">
+            <Chip tone="warn">Update available</Chip>
+            <span>Business v{{ dependency.available_business_version }} · Revision {{ dependency.available_revision_number }}</span>
+          </div>
+          <Chip v-else tone="published">Current</Chip>
+          <Btn
+            v-if="dependency.update_available"
+            size="sm"
+            :loading="adopting === dependency.name"
+            :disabled="!canAuthor || (Boolean(adopting) && adopting !== dependency.name)"
+            @click="adopt(dependency)"
+          >
+            Adopt in draft
+          </Btn>
+        </li>
+      </ul>
+    </Panel>
+
+    <Panel
+      v-if="view?.draft || view?.pending"
+      title="Release checks"
+      note="Findings are evaluated for review and release; they are not a permanent metadata-health score."
+    >
+      <Empty
+        v-if="!evaluationAvailable"
+        title="Release checks are unavailable"
+        hint="Approval remains protected by server-side validation. Try again before review."
+      />
+      <Empty
+        v-else-if="!evaluation?.findings.length"
+        title="No release findings"
+        hint="The candidate currently passes platform validation and applicable governance policies."
+      />
+      <ul v-else class="release-findings">
+        <li v-for="finding in evaluation.findings" :key="`${finding.policy}-${finding.path}`">
+          <Chip :tone="finding.blocking ? 'block' : 'warn'">
+            {{ finding.blocking ? 'Blocks release' : 'Review' }}
+          </Chip>
+          <span>
+            <small>{{ findingSource(finding) }}</small>
+            <strong>{{ finding.label }}</strong>
+            <p>{{ finding.message }}</p>
+            <em>{{ finding.correction }}</em>
+          </span>
+        </li>
+      </ul>
+    </Panel>
+
     <Panel
       v-if="view?.draft || view?.pending || canCoordinate"
       title="Revision governance"
@@ -251,8 +378,13 @@ function tone(state: api.ContentRevisionRow['governance_state']) {
             </div>
             <details class="tl__system">
               <summary>Revision details</summary>
+              <div v-if="classificationsFor(entry).length" class="tl__classifications">
+                <Chip v-for="item in classificationsFor(entry)" :key="`${item.scheme}-${item.name}`">
+                  {{ item.scheme_label || item.scheme }}: {{ item.label }}
+                </Chip>
+              </div>
               <span>Revision code: <code>{{ entry.name }}</code></span>
-              <span>Template: <code>{{ entry.type_revision }}</code></span>
+              <span>Object Type revision: <code>{{ entry.type_revision }}</code></span>
               <span v-if="entry.activation_base_revision">Activation base: <code>{{ entry.activation_base_revision }}</code></span>
               <span v-if="entry.change_set">Change set: <code>{{ entry.change_set }}</code></span>
               <span v-if="entry.content_checksum">Content checksum: <code>{{ entry.content_checksum }}</code></span>
@@ -282,6 +414,22 @@ function tone(state: api.ContentRevisionRow['governance_state']) {
 .hist__notice { background: var(--allow-wash); border: 1px solid var(--allow-rule); color: var(--allow); }
 .hist__loading { color: var(--ink-soft); }
 .hist__readonly { border: 1px solid var(--rule); background: var(--surface-sunk); color: var(--ink-soft); }
+
+.dependency-list, .release-findings { margin: 0; padding: 0; list-style: none; }
+.dependency + .dependency { border-top: 1px solid var(--rule); }
+.dependency { display: grid; grid-template-columns: minmax(170px, 1.2fr) minmax(190px, 1fr) minmax(180px, 1fr) auto; gap: 14px; align-items: center; padding: 14px 20px; }
+.dependency__identity, .dependency__pin, .dependency__available { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
+.dependency__identity a { color: var(--ink); font-size: 13px; font-weight: 600; text-decoration: none; }
+.dependency__identity a:hover { color: var(--accent-strong); text-decoration: underline; }
+.dependency__identity span, .dependency__pin span, .dependency__available > span { color: var(--ink-faint); font-size: 10.5px; }
+.dependency__pin strong { font-size: 11.5px; font-weight: 600; }
+.release-findings { display: grid; gap: 8px; }
+.release-findings li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 10px; padding: 11px 12px; border: 1px solid var(--rule); border-radius: var(--radius); }
+.release-findings li > span { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
+.release-findings small { color: var(--ink-faint); font-family: var(--font-mono); font-size: 9px; letter-spacing: .06em; text-transform: uppercase; }
+.release-findings strong { font-size: 12.5px; }
+.release-findings p { color: var(--ink-soft); font-size: 11.5px; }
+.release-findings em { color: var(--ink-faint); font-size: 10.5px; font-style: normal; }
 
 .governance {
   display: grid;
@@ -322,14 +470,17 @@ function tone(state: api.ContentRevisionRow['governance_state']) {
 .tl__system { color: var(--ink-faint); font-size: 10.5px; }
 .tl__system summary { width: fit-content; margin-top: 7px; cursor: pointer; font-weight: 600; }
 .tl__system span { display: flex; gap: 6px; margin-top: 5px; overflow-wrap: anywhere; }
+.tl__classifications { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
 
 @media (max-width: 900px) {
   .governance, .governance--pending { grid-template-columns: 1fr 1fr; }
   .governance__summary { grid-column: 1 / -1; }
+  .dependency { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 560px) {
   .governance, .governance--pending { grid-template-columns: minmax(0, 1fr); }
   .governance__summary { grid-column: auto; }
+  .dependency { grid-template-columns: minmax(0, 1fr); }
 }
 </style>

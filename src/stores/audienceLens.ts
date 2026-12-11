@@ -11,18 +11,20 @@ export type AudienceLens = {
   id: string
   label: string
   description: string
-  objectNodes: string[]
-  objectKinds: string[]
-  objectTypes: string[]
+  audiences: api.AudienceReference[]
+  matchMode: api.LensMatchMode
+  enabled: boolean
+  displayOrder: number
 }
 
 const entireBankLens: AudienceLens = {
   id: ENTIRE_BANK_LENS_ID,
   label: 'Entire bank',
-  description: 'All configured business areas and objects.',
-  objectNodes: [],
-  objectKinds: [],
-  objectTypes: [],
+  description: 'All configured Object Kinds and business objects.',
+  audiences: [],
+  matchMode: 'ANY',
+  enabled: true,
+  displayOrder: -1,
 }
 
 /**
@@ -43,9 +45,9 @@ export const useAudienceLens = defineStore('audience-lens', () => {
     () => lenses.value.find((lens) => lens.id === selectedId.value) ?? entireBankLens,
   )
 
-  async function load(user: string) {
+  async function load(user: string, force = false) {
     const audienceUser = user || 'Guest'
-    if (loaded.value && loadedFor.value === audienceUser) return
+    if (!force && loaded.value && loadedFor.value === audienceUser) return
     if (loading.value && loadedFor.value === audienceUser) return
 
     const request = ++loadRequest
@@ -56,7 +58,14 @@ export const useAudienceLens = defineStore('audience-lens', () => {
     selectedId.value = readStoredSelection(audienceUser)
 
     try {
-      const rows = await api.listAudienceLenses()
+      let rows: api.AudienceLensRow[]
+      try {
+        rows = await api.listAudienceLenses()
+        backendAvailable.value = true
+      } catch {
+        rows = await api.listLegacyAudienceLenses()
+        backendAvailable.value = false
+      }
       if (request !== loadRequest) return
       const configured = rows
         .filter((row) => row.enabled !== false && row.enabled !== 0)
@@ -70,7 +79,6 @@ export const useAudienceLens = defineStore('audience-lens', () => {
         .filter((lens): lens is AudienceLens => lens !== null)
 
       lenses.value = [entireBankLens, ...configured]
-      backendAvailable.value = true
     } catch {
       if (request !== loadRequest) return
       // The lens API is additive. Older deployments should still get a fully
@@ -127,29 +135,23 @@ function normalizeLens(row: api.AudienceLensRow): AudienceLens | null {
     id: row.name,
     label: lensLabel(row),
     description: row.description?.trim() || `A configured view of ${lensLabel(row)}.`,
-    objectNodes: normalizeList(row.object_nodes),
-    objectKinds: normalizeList(row.object_kinds),
-    objectTypes: normalizeList(row.object_types),
+    audiences: normalizeAudiences(row),
+    matchMode: row.match_mode === 'ALL' ? 'ALL' : 'ANY',
+    enabled: row.enabled !== false && row.enabled !== 0,
+    displayOrder: row.display_order ?? Number.MAX_SAFE_INTEGER,
   }
 }
 
-function normalizeList(value: string[] | string | null | undefined) {
-  if (Array.isArray(value)) return value.filter((item) => typeof item === 'string' && item.trim())
-  if (!value) return []
-
-  try {
-    const parsed: unknown = JSON.parse(value)
-    if (Array.isArray(parsed)) {
-      return parsed.filter((item): item is string => typeof item === 'string' && Boolean(item.trim()))
-    }
-  } catch {
-    // Some deployments return comma-separated values instead of JSON.
+function normalizeAudiences(row: api.AudienceLensRow): api.AudienceReference[] {
+  if (Array.isArray(row.audiences)) {
+    return row.audiences
+      .filter((audience) => Boolean(audience?.name))
+      .map((audience) => ({ name: audience.name, label: audience.label || audience.name }))
   }
-
-  return value
-    .split(',')
-    .map((item) => item.trim())
-    .filter(Boolean)
+  if (row.audience) {
+    return [{ name: row.audience, label: row.label || row.audience }]
+  }
+  return []
 }
 
 function readStoredSelection(user: string) {

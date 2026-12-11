@@ -80,7 +80,7 @@ async function loadKinds() {
   try {
     kinds.value = await api.listKinds()
   } catch (caught) {
-    loadError.value = caught instanceof Error ? caught.message : 'We could not load business object collections.'
+    loadError.value = caught instanceof Error ? caught.message : 'We could not load supported Object Kinds.'
   } finally {
     loadingKinds.value = false
   }
@@ -100,10 +100,10 @@ function errorFor(id: string) {
 
 function validateRelationship() {
   const next: Record<string, string> = {}
-  if (!connection.name.trim()) next['connection-name'] = 'Enter a connection name.'
+  if (!connection.name.trim()) next['connection-name'] = 'Enter a relationship name.'
   if (!connection.forwardLabel.trim()) next['connection-forward'] = 'Enter the forward wording.'
   if (!connection.inverseLabel.trim()) next['connection-inverse'] = 'Enter the reverse wording.'
-  if (!connection.code.trim()) next['connection-code'] = 'Enter a connection code.'
+  if (!connection.code.trim()) next['connection-code'] = 'Enter a relationship code.'
   else if (!/^[A-Z0-9_-]+$/.test(connection.code)) {
     next['connection-code'] = 'Use uppercase letters, numbers, underscores, or hyphens.'
   }
@@ -113,8 +113,8 @@ function validateRelationship() {
 
 function validateScope() {
   const next: Record<string, string> = {}
-  if (!connection.sourceKind) next['connection-source'] = 'Choose the source collection.'
-  if (!connection.targetKind) next['connection-target'] = 'Choose the target collection.'
+  if (!connection.sourceKind) next['connection-source'] = 'Choose the source Object Kind.'
+  if (!connection.targetKind) next['connection-target'] = 'Choose the target Object Kind.'
   if (!connection.cardinality) next['connection-cardinality'] = 'Choose how many records can be connected.'
   if (connection.versionBehavior === 'Versioned Dependency' && !connection.dependentEndpoint) {
     next['connection-dependent'] = 'Choose which side depends on the other.'
@@ -182,7 +182,7 @@ async function createAndPublish() {
     await api.publishLinkDefinition(workingLinkCode.value)
     await router.push({ name: 'templates.connections', query: { created: connection.name.trim() } })
   } catch (caught) {
-    submitError.value = caught instanceof Error ? caught.message : 'The connection template could not be published.'
+    submitError.value = caught instanceof Error ? caught.message : 'The Relationship Definition could not be published.'
   } finally {
     submitting.value = false
   }
@@ -194,12 +194,12 @@ async function createAndPublish() {
     <header class="template-builder__head">
       <RouterLink :to="{ name: 'templates.connections' }" class="settings-back">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5" /></svg>
-        Connection templates
+        Relationship Definitions
       </RouterLink>
-      <h1 id="new-connection-template-heading">New connection template</h1>
+      <h1 id="new-connection-template-heading">New Relationship Definition</h1>
     </header>
 
-    <ol class="template-steps" aria-label="Connection template creation progress">
+    <ol class="template-steps" aria-label="Relationship Definition creation progress">
       <li :class="{ 'template-steps__active': step === 1, 'template-steps__done': step > 1 }">
         <span>1</span> Relationship
       </li>
@@ -232,7 +232,7 @@ async function createAndPublish() {
         <legend>Relationship</legend>
         <div class="template-form__grid">
           <label class="template-field" for="connection-name">
-            <span>Connection name</span>
+            <span>Relationship name</span>
             <input
               id="connection-name"
               v-model="connection.name"
@@ -286,7 +286,7 @@ async function createAndPublish() {
         <details class="template-technical">
           <summary>Technical details</summary>
           <label class="template-field" for="connection-code">
-            <span>Connection code</span>
+            <span>Relationship code</span>
             <input
               id="connection-code"
               v-model="connection.code"
@@ -309,12 +309,12 @@ async function createAndPublish() {
         <legend>Scope</legend>
         <div class="template-form__grid">
           <label class="template-field" for="connection-source">
-            <span>Source collection</span>
+            <span>Source Object Kind</span>
             <ChoiceSelect
               id="connection-source"
               v-model="connection.sourceKind"
               :options="kindOptions"
-              placeholder="Choose a collection"
+              placeholder="Choose an Object Kind"
               :allow-empty="false"
               :invalid="Boolean(errorFor('connection-source'))"
               described-by="connection-source-hint connection-source-error"
@@ -326,12 +326,12 @@ async function createAndPublish() {
           </label>
 
           <label class="template-field" for="connection-target">
-            <span>Target collection</span>
+            <span>Target Object Kind</span>
             <ChoiceSelect
               id="connection-target"
               v-model="connection.targetKind"
               :options="kindOptions"
-              placeholder="Choose a collection"
+              placeholder="Choose an Object Kind"
               :allow-empty="false"
               :invalid="Boolean(errorFor('connection-target'))"
               described-by="connection-target-hint connection-target-error"
@@ -417,7 +417,7 @@ async function createAndPublish() {
           </div>
         </div>
 
-        <div class="connection-preview" aria-label="Connection wording preview">
+        <div class="connection-preview" aria-label="Relationship wording preview">
           <div>
             <span>Source</span>
             <strong>{{ sourceLabel }}</strong>
@@ -430,10 +430,10 @@ async function createAndPublish() {
         </div>
 
         <dl class="template-review">
-          <div><dt>Template</dt><dd>{{ connection.name }}</dd></div>
+          <div><dt>Relationship Definition</dt><dd>{{ connection.name }}</dd></div>
           <div><dt>Source</dt><dd>{{ sourceLabel }}</dd></div>
           <div><dt>Target</dt><dd>{{ targetLabel }}</dd></div>
-          <div><dt>Connections</dt><dd>{{ cardinalityLabel }}</dd></div>
+          <div><dt>Cardinality</dt><dd>{{ cardinalityLabel }}</dd></div>
           <div><dt>Version behavior</dt><dd>{{ connection.versionBehavior }}</dd></div>
           <div v-if="connection.versionBehavior === 'Versioned Dependency'">
             <dt>Dependent side</dt>

@@ -22,7 +22,7 @@ async function loadConnections() {
   try {
     links.value = await api.listLinkDefinitions()
   } catch (caught) {
-    error.value = caught instanceof Error ? caught.message : 'We could not load connections.'
+    error.value = caught instanceof Error ? caught.message : 'We could not load Relationship Definitions.'
   } finally {
     loading.value = false
   }
@@ -37,15 +37,15 @@ async function loadConnections() {
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5" /></svg>
           Design
         </RouterLink>
-        <h1 id="connection-templates-heading">Connection templates</h1>
+        <h1 id="connection-templates-heading">Relationship Definitions</h1>
       </div>
       <div class="settings-activity__actions">
         <span class="settings-activity__count" aria-live="polite">
-          {{ loading ? 'Loading' : `${links.length} ${links.length === 1 ? 'template' : 'templates'}` }}
+          {{ loading ? 'Loading' : `${links.length} ${links.length === 1 ? 'definition' : 'definitions'}` }}
         </span>
         <RouterLink :to="{ name: 'templates.connections.new' }" class="settings-create-link">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
-          New template
+          New Relationship Definition
         </RouterLink>
       </div>
     </header>
@@ -60,15 +60,15 @@ async function loadConnections() {
     </div>
 
     <Panel v-if="!error" flush>
-      <p v-if="loading" class="settings-state" role="status">Loading connections…</p>
+      <p v-if="loading" class="settings-state" role="status">Loading Relationship Definitions…</p>
 
-      <Empty v-else-if="!links.length" title="No connection templates yet" />
+      <Empty v-else-if="!links.length" title="No Relationship Definitions yet" />
 
       <table v-else class="settings-table">
-        <caption>Connection templates available in Ledger</caption>
+        <caption>Relationship Definitions available in Ledger</caption>
         <thead>
           <tr>
-            <th scope="col">Connection</th>
+            <th scope="col">Relationship</th>
             <th scope="col">Forward wording</th>
             <th scope="col">Reverse wording</th>
             <th scope="col">Version behavior</th>
@@ -78,7 +78,14 @@ async function loadConnections() {
         </thead>
         <tbody>
           <tr v-for="link in links" :key="link.name">
-            <td data-label="Connection"><span class="settings-table__name">{{ link.link_name }}</span></td>
+            <td data-label="Relationship">
+              <RouterLink
+                :to="{ name: 'templates.connections.detail', params: { linkDefinition: link.name } }"
+                class="settings-table__record-link"
+              >
+                {{ link.link_name }}
+              </RouterLink>
+            </td>
             <td data-label="Forward wording">{{ link.forward_label }}</td>
             <td data-label="Reverse wording">{{ link.inverse_label }}</td>
             <td data-label="Version behavior">
@@ -96,7 +103,7 @@ async function loadConnections() {
               <details class="settings-system">
                 <summary>View details</summary>
                 <div class="settings-system__details">
-                  <span>Connection record<code>{{ link.name }}</code></span>
+                  <span>Relationship Definition record<code>{{ link.name }}</code></span>
                   <span v-if="link.generated_doctype">
                     Generated document<code>{{ link.generated_doctype }}</code>
                   </span>

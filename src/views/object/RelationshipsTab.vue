@@ -14,11 +14,8 @@ import Chip from '../../components/ui/Chip.vue'
 import Empty from '../../components/ui/Empty.vue'
 import Panel from '../../components/ui/Panel.vue'
 import * as api from '../../lib/api'
-import { useSession } from '../../stores/session'
 
-const props = defineProps<{ node: string; identity?: api.NodeRow }>()
-const emit = defineEmits<{ changed: [] }>()
-const session = useSession()
+const props = defineProps<{ node: string }>()
 
 const loading = ref(true)
 const loadingMore = ref(false)
@@ -26,28 +23,14 @@ const error = ref('')
 const pageError = ref('')
 const outbound = ref<api.EdgeView[]>([])
 const inbound = ref<api.EdgeView[]>([])
-const dependencies = ref<api.DependencyView | null>(null)
-const adopting = ref('')
-const notice = ref('')
 const nextCursor = ref<string | null>(null)
 let loadRequest = 0
-const canAuthor = computed(() =>
-  props.identity
-    ? session.can('author', props.identity.object_kind, props.identity.object_type)
-    : session.can('author'),
-)
 
 const businessOutbound = computed(() =>
-  outbound.value.filter((edge) => !api.isCapabilityRelationship(edge)),
+  outbound.value.filter((edge) => !api.isContextRelationship(edge)),
 )
 const businessInbound = computed(() =>
-  inbound.value.filter((edge) => !api.isCapabilityRelationship(edge)),
-)
-const relationshipDependencies = computed(
-  () =>
-    dependencies.value?.items.filter(
-      (dependency) => !api.isCapabilityRelationship(dependency),
-    ) ?? [],
+  inbound.value.filter((edge) => !api.isContextRelationship(edge)),
 )
 
 async function load() {
@@ -56,20 +39,14 @@ async function load() {
   loading.value = true
   error.value = ''
   pageError.value = ''
-  notice.value = ''
   outbound.value = []
   inbound.value = []
-  dependencies.value = null
   try {
-    const [result, dependencyResult] = await Promise.all([
-      api.traverse(node),
-      api.getDependencies(node),
-    ])
+    const result = await api.traverse(node)
     if (request !== loadRequest) return
     outbound.value = result.outbound
     inbound.value = result.inbound
     nextCursor.value = result.next_cursor
-    dependencies.value = dependencyResult
   } catch (caught) {
     if (request !== loadRequest) return
     error.value = caught instanceof Error ? caught.message : 'We could not load this item’s connections.'
@@ -102,23 +79,6 @@ function appendUnique(target: api.EdgeView[], rows: api.EdgeView[]) {
   target.push(...rows.filter((edge) => !existing.has(`${edge.link_definition}:${edge.link}`)))
 }
 
-async function adopt(dependency: api.DependencyRow) {
-  if (!dependency.available_revision || !canAuthor.value) return
-  adopting.value = dependency.name
-  error.value = ''
-  notice.value = ''
-  try {
-    await api.adoptDependency(props.node, dependency.name, dependency.available_revision)
-    await load()
-    notice.value = `${dependency.provider_name} was updated in this item’s draft.`
-    emit('changed')
-  } catch (caught) {
-    error.value = caught instanceof Error ? caught.message : 'The dependency could not be updated.'
-  } finally {
-    adopting.value = ''
-  }
-}
-
 onMounted(load)
 watch(() => props.node, load)
 </script>
@@ -126,54 +86,22 @@ watch(() => props.node, load)
 <template>
   <div class="rel">
     <p v-if="error" class="rel__error" role="alert">{{ error }}</p>
-    <p v-if="notice" class="rel__notice" role="status">{{ notice }}</p>
     <p v-if="loading" class="rel__loading" role="status">Loading connections…</p>
 
     <template v-if="!loading && !error">
-      <Panel
-      v-if="relationshipDependencies.length"
-      title="Versioned dependencies"
-      :note="dependencies?.is_draft ? 'Pins shown for the open draft.' : 'Pins used by the active revision.'"
-      flush
-    >
-      <template #actions><Chip>{{ relationshipDependencies.length }}</Chip></template>
-      <ul class="dependency-list">
-        <li v-for="dependency in relationshipDependencies" :key="dependency.name" class="dependency">
-          <div class="dependency__identity">
-            <RouterLink :to="{ name: 'object.content', params: { node: dependency.provider_node } }">
-              {{ dependency.provider_name }}
-            </RouterLink>
-            <span>{{ dependency.provider_kind || 'Business object' }}</span>
-          </div>
-          <div class="dependency__pin">
-            <span>Pinned</span>
-            <strong>Business v{{ dependency.pinned_business_version }} · Revision {{ dependency.pinned_revision_number }}</strong>
-          </div>
-          <div v-if="dependency.update_available" class="dependency__available">
-            <Chip tone="warn">Update available</Chip>
-            <span>Business v{{ dependency.available_business_version }} · Revision {{ dependency.available_revision_number }}</span>
-          </div>
-          <Chip v-else tone="published">Current pin</Chip>
-          <Btn
-            v-if="dependency.update_available"
-            size="sm"
-            :loading="adopting === dependency.name"
-            :disabled="!canAuthor || (Boolean(adopting) && adopting !== dependency.name)"
-            @click="adopt(dependency)"
-          >
-            Adopt in draft
-          </Btn>
-        </li>
-      </ul>
-      </Panel>
-
       <Panel title="This item connects to" note="Related business items that this item references." flush>
       <template #actions><Chip>{{ businessOutbound.length }}</Chip></template>
       <Empty v-if="!loading && !businessOutbound.length" title="No connected items yet" />
       <ul v-else class="edges">
         <li v-for="edge in businessOutbound" :key="edge.link">
           <div class="edge">
-            <Chip mono tone="kind">{{ edge.label }}</Chip>
+            <RouterLink
+              :to="{ name: 'templates.connections.detail', params: { linkDefinition: edge.link_definition } }"
+              class="edge__definition"
+              :aria-label="`View ${edge.label} relationship definition`"
+            >
+              <Chip mono tone="kind">{{ edge.label }}</Chip>
+            </RouterLink>
             <RouterLink :to="{ name: 'object', params: { node: edge.other } }" class="edge__other">
               {{ edge.other_name || edge.other }}
             </RouterLink>
@@ -191,7 +119,13 @@ watch(() => props.node, load)
       <ul v-else class="edges">
         <li v-for="edge in businessInbound" :key="edge.link">
           <div class="edge">
-            <Chip mono tone="kind">{{ edge.label }}</Chip>
+            <RouterLink
+              :to="{ name: 'templates.connections.detail', params: { linkDefinition: edge.link_definition } }"
+              class="edge__definition"
+              :aria-label="`View ${edge.label} relationship definition`"
+            >
+              <Chip mono tone="kind">{{ edge.label }}</Chip>
+            </RouterLink>
             <RouterLink :to="{ name: 'object', params: { node: edge.other } }" class="edge__other">
               {{ edge.other_name || edge.other }}
             </RouterLink>
@@ -279,6 +213,20 @@ watch(() => props.node, load)
   align-items: center;
   gap: 9px;
   padding: 11px 20px;
+}
+
+.edge__definition {
+  display: inline-flex;
+  border-radius: var(--radius-sm);
+  text-decoration: none;
+}
+
+.edge__definition:hover :deep(.chip) {
+  border-color: var(--layer-kind);
+}
+
+.edge__definition:active :deep(.chip) {
+  background: color-mix(in srgb, var(--layer-kind) 16%, transparent);
 }
 
 .edge__other {

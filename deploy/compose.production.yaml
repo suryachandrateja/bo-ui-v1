@@ -6,7 +6,7 @@ services:
           - frappe-frontend
 
   ledger-ui:
-    image: ${LEDGER_UI_IMAGE:-ledger-ui}:${LEDGER_UI_TAG:-0.2.0}
+    image: ${LEDGER_UI_IMAGE:-ledger-ui}:${LEDGER_UI_TAG:-0.4.0}
     pull_policy: never
     restart: unless-stopped
     depends_on:

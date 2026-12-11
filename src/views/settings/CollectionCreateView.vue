@@ -2,6 +2,7 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
+import AdministrationNav from '../../components/administration/AdministrationNav.vue'
 import Btn from '../../components/ui/Btn.vue'
 import * as api from '../../lib/api'
 import { CommandError } from '../../lib/client'
@@ -39,8 +40,8 @@ function toCode(value: string) {
 
 function validate() {
   const next: Record<string, string> = {}
-  if (!form.name.trim()) next['collection-name'] = 'Enter a collection name.'
-  if (!form.code.trim()) next['collection-code'] = 'Enter a collection code.'
+  if (!form.name.trim()) next['collection-name'] = 'Enter an Object Kind name.'
+  if (!form.code.trim()) next['collection-code'] = 'Enter an Object Kind code.'
   else if (!/^[A-Z][A-Za-z0-9]*$/.test(form.code)) {
     next['collection-code'] = 'Use CamelCase starting with a capital letter, such as Disclosure.'
   }
@@ -53,7 +54,7 @@ async function focusErrors() {
   errorSummary.value?.focus()
 }
 
-async function createCollection() {
+async function createObjectKind() {
   submitError.value = ''
   if (!validate()) {
     await focusErrors()
@@ -68,7 +69,7 @@ async function createCollection() {
       description: form.description.trim() || undefined,
       enabled: form.enabled,
     })
-    await router.push({ name: 'templates.collections', query: { created: created.kind_name } })
+    await router.push({ name: 'administration.object-kinds', query: { created: created.kind_name } })
   } catch (caught) {
     if (caught instanceof CommandError && caught.fieldErrors.length) {
       errors.value = Object.fromEntries(
@@ -76,7 +77,7 @@ async function createCollection() {
       )
       await focusErrors()
     }
-    submitError.value = caught instanceof Error ? caught.message : 'The collection could not be created.'
+    submitError.value = caught instanceof Error ? caught.message : 'The Object Kind could not be created.'
   } finally {
     submitting.value = false
   }
@@ -85,12 +86,13 @@ async function createCollection() {
 
 <template>
   <section class="template-builder" aria-labelledby="new-collection-heading">
+    <AdministrationNav />
     <header class="template-builder__head">
-      <RouterLink :to="{ name: 'templates.collections' }" class="settings-back">
+      <RouterLink :to="{ name: 'administration.object-kinds' }" class="settings-back">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5" /></svg>
-        Business object collections
+        Supported Object Kinds
       </RouterLink>
-      <h1 id="new-collection-heading">New collection</h1>
+      <h1 id="new-collection-heading">New Object Kind</h1>
     </header>
 
     <div
@@ -106,16 +108,16 @@ async function createCollection() {
       </ul>
     </div>
 
-    <form class="template-form" @submit.prevent="createCollection">
+    <form class="template-form" @submit.prevent="createObjectKind">
       <fieldset class="template-form__section" :disabled="submitting">
-        <legend>Collection details</legend>
+        <legend>Object Kind details</legend>
         <p class="collection-intro">
-          Collections are the top-level business areas that organize templates and business objects.
+          Object Kinds identify the categories of bank-owned objects this deployment supports.
         </p>
 
         <div class="template-form__grid">
           <label class="template-field" for="collection-name">
-            <span>Collection name</span>
+            <span>Object Kind name</span>
             <input
               id="collection-name"
               v-model="form.name"
@@ -132,7 +134,7 @@ async function createCollection() {
           </label>
 
           <label class="template-field" for="collection-code">
-            <span>Collection code</span>
+            <span>Object Kind code</span>
             <input
               id="collection-code"
               v-model="form.code"
@@ -157,23 +159,23 @@ async function createCollection() {
             id="collection-description"
             v-model="form.description"
             rows="4"
-            placeholder="Describe what belongs in this collection."
+            placeholder="Describe which bank-owned objects belong to this kind."
           />
-          <small>Helps template authors distinguish this collection from neighboring business areas.</small>
+          <small>Helps Object Type authors distinguish this kind from other supported categories.</small>
         </label>
 
         <label class="template-check" for="collection-enabled">
           <input id="collection-enabled" v-model="form.enabled" type="checkbox" />
-          <span>Make this collection available immediately</span>
+          <span>Make this Object Kind available immediately</span>
         </label>
 
         <p v-if="submitError" class="settings-error" role="alert">{{ submitError }}</p>
       </fieldset>
 
       <footer class="template-form__actions">
-        <RouterLink :to="{ name: 'templates.collections' }" class="template-cancel">Cancel</RouterLink>
+        <RouterLink :to="{ name: 'administration.object-kinds' }" class="template-cancel">Cancel</RouterLink>
         <span class="template-form__spacer" />
-        <Btn type="submit" variant="primary" :loading="submitting">Create collection</Btn>
+        <Btn type="submit" variant="primary" :loading="submitting">Create Object Kind</Btn>
       </footer>
     </form>
   </section>

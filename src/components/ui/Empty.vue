@@ -31,6 +31,10 @@ defineProps<{ title: string; hint?: string }>()
 }
 
 .empty__action {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
   margin-top: 14px;
 }
 </style>

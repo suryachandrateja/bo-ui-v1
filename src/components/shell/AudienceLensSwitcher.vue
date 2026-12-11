@@ -23,8 +23,10 @@ const selection = computed({
 })
 
 const status = computed(() => {
-  if (loading.value) return 'Loading audience lenses.'
-  if (!backendAvailable.value) return 'Showing the entire configured landscape.'
+  if (loading.value) return 'Loading saved views.'
+  if (!backendAvailable.value) {
+    return `${activeLens.value.description} Saved view composition is not available on this deployment.`
+  }
   return activeLens.value.description
 })
 
@@ -37,7 +39,7 @@ watch(
 
 <template>
   <div class="audience-lens">
-    <label class="audience-lens__label" for="audience-lens-select">Lens</label>
+    <label class="audience-lens__label" for="audience-lens-select">View</label>
     <ChoiceSelect
       id="audience-lens-select"
       v-model="selection"

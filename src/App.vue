@@ -13,6 +13,7 @@ const session = useSession()
 const audienceLens = useAudienceLens()
 const route = useRoute()
 const creator = ref<InstanceType<typeof NewItemDialog> | null>(null)
+const mainContent = ref<HTMLElement | null>(null)
 const theme = ref<'system' | 'light' | 'dark'>('system')
 const inLandscape = computed(() => {
   const name = String(route.name ?? '')
@@ -24,12 +25,21 @@ const inLandscape = computed(() => {
     name === 'library.connections'
   )
 })
-const inChanges = computed(() => String(route.name ?? '').startsWith('library.change-sets'))
+const inDataPlatform = computed(() => String(route.name ?? '').startsWith('data-platform'))
 const inDesign = computed(() => String(route.name ?? '').startsWith('templates'))
-const inAdministration = computed(() => String(route.name ?? '').startsWith('library.identities'))
+const inAdministration = computed(() => {
+  const name = String(route.name ?? '')
+  return name.startsWith('library.identities') || name.startsWith('administration.')
+})
 const showLensSwitcher = computed(() => {
   const name = String(route.name ?? '')
-  return name.startsWith('landscape') || name === 'library' || name === 'library.objects'
+  return (
+    name === 'landscape' ||
+    name === 'landscape.objects' ||
+    name === 'landscape.kind' ||
+    name === 'library' ||
+    name === 'library.objects'
+  )
 })
 const canAuthorAnyKind = computed(() => {
   const capabilities = session.capabilities
@@ -40,10 +50,37 @@ const canAuthorAnyKind = computed(() => {
     Object.values(capabilities.by_type ?? {}).some((type) => type.author)
   )
 })
+const creationContext = computed(() => ({
+  objectKind: '',
+  objectType: '',
+  title: 'New business object',
+  buttonLabel: 'New item',
+}))
 const canCreateBusinessObject = computed(() => {
   const name = String(route.name ?? '')
-  return (name.startsWith('landscape') || name.startsWith('object')) && canAuthorAnyKind.value
+  const objectCreationSurface =
+    name === 'landscape' ||
+    name === 'landscape.objects' ||
+    name === 'landscape.kind' ||
+    name.startsWith('object')
+  return objectCreationSurface && canAuthorAnyKind.value
 })
+
+function openCreator() {
+  creator.value?.open({
+    objectKind: creationContext.value.objectKind || undefined,
+    objectType: creationContext.value.objectType || undefined,
+    title: creationContext.value.title,
+  })
+}
+
+function focusMainContent() {
+  const main = mainContent.value
+  if (!main) return
+  main.focus({ preventScroll: true })
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  main.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })
+}
 
 onMounted(() => {
   try {
@@ -87,9 +124,19 @@ async function signOut() {
   <SignIn v-else-if="session.status === 'guest'" />
 
   <div v-else class="shell">
-    <a class="skip" href="#main-content">Skip to content</a>
+    <a
+      class="skip"
+      href="#main-content"
+      @click.prevent="focusMainContent"
+      @keydown.enter.prevent="focusMainContent"
+    >
+      Skip to content
+    </a>
 
-    <header class="topbar">
+    <header
+      class="topbar"
+      :class="{ 'topbar--action-rich': showLensSwitcher || canCreateBusinessObject }"
+    >
       <RouterLink :to="{ name: 'landscape' }" class="topbar__brand" aria-label="Ledger home">
         <span class="topbar__mark" aria-hidden="true">
           <svg viewBox="0 0 24 24">
@@ -110,12 +157,12 @@ async function signOut() {
           Landscape
         </RouterLink>
         <RouterLink
-          :to="{ name: 'library.change-sets' }"
+          :to="{ name: 'data-platform' }"
           class="topbar__nav-link"
-          :class="{ 'topbar__nav-link--active': inChanges }"
-          :aria-current="inChanges ? 'page' : undefined"
+          :class="{ 'topbar__nav-link--active': inDataPlatform }"
+          :aria-current="inDataPlatform ? 'page' : undefined"
         >
-          Changes
+          Data Platform
         </RouterLink>
         <RouterLink
           :to="{ name: 'templates' }"
@@ -135,16 +182,23 @@ async function signOut() {
         </RouterLink>
       </nav>
 
-      <div v-if="showLensSwitcher" class="topbar__lens">
-        <AudienceLensSwitcher />
-      </div>
-
       <div class="topbar__right">
-        <Btn v-if="canCreateBusinessObject" size="sm" variant="primary" @click="creator?.open()">
+        <div v-if="showLensSwitcher" class="topbar__lens">
+          <AudienceLensSwitcher />
+        </div>
+
+        <Btn
+          v-if="canCreateBusinessObject"
+          class="topbar__create"
+          size="sm"
+          variant="primary"
+          :aria-label="`Create ${creationContext.buttonLabel.toLowerCase()}`"
+          @click="openCreator"
+        >
           <svg class="button-icon" viewBox="0 0 20 20" aria-hidden="true">
             <path d="M10 4v12M4 10h12" />
           </svg>
-          New item
+          <span class="topbar__create-label">{{ creationContext.buttonLabel }}</span>
         </Btn>
 
         <Btn
@@ -161,7 +215,7 @@ async function signOut() {
       </div>
     </header>
 
-    <main id="main-content" class="content" tabindex="-1">
+    <main id="main-content" ref="mainContent" class="content" tabindex="-1">
       <RouterView />
     </main>
 
@@ -217,7 +271,8 @@ async function signOut() {
   position: sticky;
   top: 0;
   z-index: 20;
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 20px;
   min-height: 62px;
@@ -262,17 +317,20 @@ async function signOut() {
 
 .topbar__right {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: 5px;
+  justify-self: end;
 }
 
 .topbar__lens {
   min-width: 0;
-  margin-inline-start: auto;
+  margin-inline-end: 5px;
 }
 
 .topbar__nav {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: 4px;
 }
@@ -332,7 +390,6 @@ async function signOut() {
 
 @media (max-width: 1050px) {
   .topbar {
-    display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px;
     padding: 9px 16px 10px;
@@ -358,17 +415,25 @@ async function signOut() {
     justify-self: end;
   }
 
-  .topbar__lens {
-    grid-column: 1 / -1;
-    grid-row: 3;
-    width: 100%;
-    margin-inline-start: 0;
-  }
-
   .topbar__user,
   .theme-button { display: none; }
 
   .content { padding: 30px 22px 72px; }
+}
+
+@media (max-width: 700px) {
+  .topbar--action-rich .topbar__right {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    width: 100%;
+    justify-self: stretch;
+  }
+
+  .topbar__lens {
+    min-width: 150px;
+    flex: 1;
+    margin-inline-end: 3px;
+  }
 }
 
 @media (max-width: 560px) {
@@ -382,6 +447,9 @@ async function signOut() {
     font-size: 11px;
     line-height: 1.15;
   }
+
+  .topbar__create { min-width: 36px; padding-inline: 9px; }
+  .topbar__create-label { display: none; }
 
   .content { padding: 26px 16px 64px; }
 }

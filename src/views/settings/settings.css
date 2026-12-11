@@ -19,6 +19,12 @@
   min-width: 0;
 }
 
+.settings-activity__intro {
+  max-width: 72ch;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
 .settings-activity__head h1 {
   font-size: 26px;
   letter-spacing: -0.02em;
@@ -90,6 +96,17 @@
   color: var(--allow);
   font-size: 12.5px;
 }
+
+.settings-guidance {
+  padding: 12px 14px;
+  border: 1px solid var(--accent-soft);
+  border-radius: var(--radius);
+  background: var(--accent-wash);
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.settings-guidance strong { color: var(--ink); }
 
 .settings-toolbar {
   display: flex;
@@ -259,8 +276,37 @@
 }
 
 .settings-table__name {
+  display: block;
   font-weight: 500;
 }
+
+.settings-table__record-link {
+  display: inline-block;
+  color: var(--accent-strong);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.settings-table__record-link:hover { text-decoration: underline; }
+
+.settings-table__description {
+  display: block;
+  max-width: 56ch;
+  margin-top: 3px;
+  color: var(--ink-faint);
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+.settings-row-link {
+  color: var(--accent-strong);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.settings-row-link:hover { text-decoration: underline; }
 
 .settings-system summary {
   width: fit-content;

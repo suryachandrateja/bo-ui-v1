@@ -5,32 +5,22 @@ import { RouterLink } from 'vue-router'
 <template>
   <section class="template-home" aria-labelledby="design-heading">
     <header class="template-home__head">
-      <p class="eyebrow">Model governance</p>
+      <p class="eyebrow">Bank grammar</p>
       <h1 id="design-heading">Design</h1>
       <p>
-        Configure the business areas, reusable object templates, and relationship types that
-        shape this bank’s operating model.
+        Define the bank's reusable business model, classifications, presentation, and release rules.
       </p>
     </header>
 
-    <nav class="template-home__grid" aria-label="Design destinations">
-      <RouterLink :to="{ name: 'templates.collections' }" class="template-home__card">
-        <span class="template-home__mark template-home__mark--kind" aria-hidden="true">
-          <svg viewBox="0 0 24 24">
-            <rect x="4" y="5" width="16" height="4" rx="1" />
-            <rect x="4" y="11" width="16" height="4" rx="1" />
-            <rect x="4" y="17" width="16" height="2" rx="1" />
-          </svg>
-        </span>
-        <div class="template-home__copy">
-          <h2>Business areas</h2>
-          <p>Define the object categories available in this client’s landscape.</p>
-        </div>
-        <svg class="template-home__arrow" viewBox="0 0 20 20" aria-hidden="true">
-          <path d="m7 4 6 6-6 6" />
-        </svg>
-      </RouterLink>
+    <div class="template-home__section-head">
+      <div>
+        <p class="eyebrow">Model definitions</p>
+        <h2>Define business objects and their connections</h2>
+      </div>
+      <p>These definitions determine what teams can create in Landscape.</p>
+    </div>
 
+    <nav class="template-home__grid" aria-label="Core model destinations">
       <RouterLink :to="{ name: 'templates.objects' }" class="template-home__card">
         <span class="template-home__mark" aria-hidden="true">
           <svg viewBox="0 0 24 24">
@@ -41,8 +31,8 @@ import { RouterLink } from 'vue-router'
           </svg>
         </span>
         <div class="template-home__copy">
-          <h2>Object templates</h2>
-          <p>Govern the fields and version rules shared by each kind of object.</p>
+          <h2>Object Types</h2>
+          <p>Define fields and business classification requirements shared by each type of object.</p>
         </div>
         <svg class="template-home__arrow" viewBox="0 0 20 20" aria-hidden="true">
           <path d="m7 4 6 6-6 6" />
@@ -58,12 +48,64 @@ import { RouterLink } from 'vue-router'
           </svg>
         </span>
         <div class="template-home__copy">
-          <h2>Relationship types</h2>
-          <p>Describe how business objects connect, depend on, and influence one another.</p>
+          <h2>Relationship Definitions</h2>
+          <p>Define structural connections, cardinality, and version dependency behavior.</p>
         </div>
         <svg class="template-home__arrow" viewBox="0 0 20 20" aria-hidden="true">
           <path d="m7 4 6 6-6 6" />
         </svg>
+      </RouterLink>
+    </nav>
+
+    <div class="template-home__section-head">
+      <div>
+        <p class="eyebrow">Governance</p>
+        <h2>Govern meaning, views, and change</h2>
+      </div>
+      <p>Configure reusable classification values, saved views, and release controls.</p>
+    </div>
+
+    <nav class="template-home__grid" aria-label="Governance destinations">
+      <RouterLink :to="{ name: 'templates.classifications' }" class="template-home__card">
+        <span class="template-home__mark template-home__mark--classification" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M4 6h9M4 12h13M4 18h7" />
+            <circle cx="17" cy="6" r="2" /><circle cx="20" cy="18" r="2" />
+          </svg>
+        </span>
+        <div class="template-home__copy">
+          <h2>Business Classifications</h2>
+          <p>Manage dimensions and values that describe business object revisions.</p>
+        </div>
+        <svg class="template-home__arrow" viewBox="0 0 20 20" aria-hidden="true"><path d="m7 4 6 6-6 6" /></svg>
+      </RouterLink>
+
+      <RouterLink :to="{ name: 'templates.views' }" class="template-home__card">
+        <span class="template-home__mark template-home__mark--lens" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z" />
+            <circle cx="12" cy="12" r="2.8" />
+          </svg>
+        </span>
+        <div class="template-home__copy">
+          <h2>Views</h2>
+          <p>Compose audience classifications into reusable ways to present the same landscape.</p>
+        </div>
+        <svg class="template-home__arrow" viewBox="0 0 20 20" aria-hidden="true"><path d="m7 4 6 6-6 6" /></svg>
+      </RouterLink>
+
+      <RouterLink :to="{ name: 'templates.metadata-policies' }" class="template-home__card">
+        <span class="template-home__mark template-home__mark--policy" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M12 3 20 6v5c0 5-3.1 8.3-8 10-4.9-1.7-8-5-8-10V6l8-3Z" />
+            <path d="m8.5 12 2.2 2.2 4.8-5" />
+          </svg>
+        </span>
+        <div class="template-home__copy">
+          <h2>Governance Policies</h2>
+          <p>Configure bank-owned release gates and advisory checks for governed changes.</p>
+        </div>
+        <svg class="template-home__arrow" viewBox="0 0 20 20" aria-hidden="true"><path d="m7 4 6 6-6 6" /></svg>
       </RouterLink>
     </nav>
   </section>
@@ -93,11 +135,35 @@ import { RouterLink } from 'vue-router'
   font-size: 13.5px;
 }
 
+.template-home__section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: -14px;
+}
+
+.template-home__section-head h2 {
+  margin-top: 3px;
+  font-size: 18px;
+}
+
+.template-home__section-head > p {
+  max-width: 58ch;
+  color: var(--ink-faint);
+  font-size: 11.5px;
+  text-align: right;
+}
+
+.template-home__section-head--overlays { margin-top: 8px; }
+
 .template-home__grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
 }
+
+.template-home__grid--overlays { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 .template-home__card {
   display: grid;
@@ -157,6 +223,31 @@ import { RouterLink } from 'vue-router'
   color: var(--layer-kind);
 }
 
+.template-home__mark--audience {
+  background: var(--layer-type-wash);
+  color: var(--layer-type);
+}
+
+.template-home__mark--lens {
+  background: var(--accent-wash);
+  color: var(--accent-strong);
+}
+
+.template-home__mark--classification {
+  background: var(--layer-type-wash);
+  color: var(--layer-type);
+}
+
+.template-home__mark--capability {
+  background: var(--allow-wash);
+  color: var(--allow);
+}
+
+.template-home__mark--policy {
+  background: var(--warm-wash);
+  color: var(--warm);
+}
+
 .template-home__mark svg {
   width: 22px;
   fill: none;
@@ -182,6 +273,8 @@ import { RouterLink } from 'vue-router'
 @media (max-width: 620px) {
   .template-home { gap: 22px; }
   .template-home__head h1 { font-size: 26px; }
+  .template-home__section-head { align-items: flex-start; flex-direction: column; gap: 4px; }
+  .template-home__section-head > p { text-align: left; }
   .template-home__grid { grid-template-columns: 1fr; }
   .template-home__card { min-height: 112px; padding: 16px; }
 }

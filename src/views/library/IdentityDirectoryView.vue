@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
+import AdministrationNav from '../../components/administration/AdministrationNav.vue'
 import Btn from '../../components/ui/Btn.vue'
 import Chip from '../../components/ui/Chip.vue'
 import ChoiceSelect from '../../components/ui/ChoiceSelect.vue'
@@ -114,12 +115,10 @@ function sourceLabel(source: api.IdentityRow['source']) {
 
 <template>
   <section class="library-activity identity-directory" aria-labelledby="identity-directory-heading">
+    <AdministrationNav />
     <header class="library-activity__head identity-directory__head">
       <div class="library-activity__heading">
-        <RouterLink :to="{ name: 'landscape' }" class="library-back">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12.5 4-6 6 6 6" /></svg>
-          Landscape
-        </RouterLink>
+        <p class="eyebrow">Administration</p>
         <h1 id="identity-directory-heading">Identity &amp; access</h1>
       </div>
       <div class="identity-directory__actions">

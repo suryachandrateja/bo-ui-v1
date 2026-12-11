@@ -14,6 +14,8 @@ const nameInput = ref<HTMLInputElement | null>(null)
 const types = ref<api.ObjectTypeRow[]>([])
 const selectedType = ref('')
 const displayName = ref('')
+const contextKind = ref('')
+const dialogTitle = ref('New business object')
 const loading = ref(false)
 const creating = ref(false)
 const error = ref('')
@@ -24,6 +26,7 @@ const availableTypes = computed(() =>
       (type) =>
         type.definition_state === 'Published' &&
         type.generated_doctype &&
+        (!contextKind.value || type.object_kind === contextKind.value) &&
         session.can('author', type.object_kind, type.name),
     )
     .sort((a, b) => a.object_kind.localeCompare(b.object_kind) || a.type_name.localeCompare(b.type_name)),
@@ -37,19 +40,26 @@ const typeOptions = computed(() =>
   })),
 )
 
-async function open() {
+async function open(
+  context: { objectKind?: string; objectType?: string; title?: string } = {},
+) {
   error.value = ''
   displayName.value = ''
   selectedType.value = ''
+  contextKind.value = context.objectKind ?? ''
+  dialogTitle.value = context.title ?? 'New business object'
   if (!dialog.value?.open) dialog.value?.showModal()
   loading.value = true
   try {
     types.value = await api.listObjectTypes()
-    selectedType.value = availableTypes.value[0]?.name ?? ''
+    selectedType.value =
+      availableTypes.value.find((type) => type.name === context.objectType)?.name ??
+      availableTypes.value[0]?.name ??
+      ''
     await nextTick()
     nameInput.value?.focus()
   } catch (caught) {
-    error.value = caught instanceof Error ? caught.message : 'We could not load templates.'
+    error.value = caught instanceof Error ? caught.message : 'We could not load Object Types.'
   } finally {
     loading.value = false
   }
@@ -86,7 +96,7 @@ defineExpose({ open })
       <header class="create__head">
         <div>
           <p class="eyebrow">Create</p>
-          <h2 id="create-title">New business object</h2>
+          <h2 id="create-title">{{ dialogTitle }}</h2>
         </div>
         <button type="button" class="create__close" aria-label="Close" @click="close">
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -97,16 +107,16 @@ defineExpose({ open })
 
       <div class="create__body">
         <p v-if="error" class="create__error" role="alert">{{ error }}</p>
-        <p v-if="loading" class="create__loading" role="status">Loading templates…</p>
+        <p v-if="loading" class="create__loading" role="status">Loading Object Types…</p>
 
         <template v-else>
           <div class="create__field">
-            <label for="new-item-template">Template</label>
+            <label for="new-item-template">Object Type</label>
             <ChoiceSelect
               id="new-item-template"
               v-model="selectedType"
               :options="typeOptions"
-              :placeholder="availableTypes.length ? 'Select a template' : 'No published templates available'"
+              :placeholder="availableTypes.length ? 'Select an Object Type' : 'No published Object Types available'"
               :disabled="!availableTypes.length"
               :allow-empty="false"
               portal-target="#new-item-dialog"

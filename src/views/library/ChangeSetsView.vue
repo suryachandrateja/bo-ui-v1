@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
+import LandscapeNav from '../../components/landscape/LandscapeNav.vue'
 import Btn from '../../components/ui/Btn.vue'
 import Chip from '../../components/ui/Chip.vue'
 import Empty from '../../components/ui/Empty.vue'
@@ -48,6 +49,7 @@ onMounted(load)
 
 <template>
   <section class="library-activity" aria-labelledby="change-sets-heading">
+    <LandscapeNav />
     <header class="library-activity__head">
       <div class="library-activity__heading">
         <RouterLink :to="{ name: 'landscape' }" class="library-back">
@@ -83,16 +85,16 @@ onMounted(load)
       />
       <table v-else class="library-table">
         <caption>Governed multi-object changes</caption>
-        <thead><tr><th scope="col">Change set</th><th scope="col">Root item</th><th scope="col">Items</th><th scope="col">Status</th><th scope="col">Updated</th></tr></thead>
+        <thead><tr><th scope="col">Change set</th><th scope="col">Root item</th><th scope="col">Items</th><th scope="col">Change-set state</th><th scope="col">Updated</th></tr></thead>
         <tbody>
           <tr v-for="set in visible" :key="set.name">
             <td data-label="Change set">
-              <RouterLink :to="{ name: 'library.change-sets.detail', params: { changeSetId: set.name } }" class="library-table__primary">{{ set.title }}</RouterLink>
+              <RouterLink :to="{ name: 'landscape.change-sets.detail', params: { changeSetId: set.name } }" class="library-table__primary">{{ set.title }}</RouterLink>
               <span class="library-table__secondary">{{ set.reason || set.name }}</span>
             </td>
             <td data-label="Root item">{{ set.root_name }}</td>
             <td data-label="Items">{{ set.items.filter((item) => item.included).length }} included</td>
-            <td data-label="Status"><Chip :tone="tone(set.state)">{{ set.state }}</Chip></td>
+            <td data-label="Change-set state"><Chip :tone="tone(set.state)">{{ set.state }}</Chip></td>
             <td data-label="Updated">{{ set.modified }}</td>
           </tr>
         </tbody>

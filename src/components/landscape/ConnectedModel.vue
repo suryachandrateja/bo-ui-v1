@@ -68,7 +68,7 @@ const relationships = computed(() => {
 
   return [...grouped.values()].map((relationship) => ({
     ...relationship,
-    label: [...relationship.labels].filter(Boolean).slice(0, 2).join(' · ') || 'configured connections',
+    label: [...relationship.labels].filter(Boolean).slice(0, 2).join(' · ') || 'configured relationships',
     sourcePoint: pointByName.value.get(relationship.source),
     targetPoint: pointByName.value.get(relationship.target),
   }))
@@ -125,17 +125,14 @@ function shortLabel(value: string, limit = 25) {
 <template>
   <Panel
     title="Connected operating model"
-    note="A live projection of this deployment’s business areas and typed relationships."
+    note="A live projection of this deployment’s object kinds and typed relationships."
     flush
   >
     <template #actions>
       <div class="model-counts">
-        <RouterLink :to="{ name: 'library.connections' }" class="model-inventory-link">
-          Connection inventory
-        </RouterLink>
-        <Chip>{{ areas.length }} areas</Chip>
+        <Chip>{{ areas.length }} object kinds</Chip>
         <Chip :tone="connectionsUnavailable ? 'warn' : 'kind'">
-          {{ connectionsUnavailable ? 'Connections unavailable' : `${relationships.length} paths` }}
+          {{ connectionsUnavailable ? 'Relationships unavailable' : `${relationships.length} paths` }}
         </Chip>
       </div>
     </template>
@@ -143,7 +140,7 @@ function shortLabel(value: string, limit = 25) {
     <Empty
       v-if="!areas.length"
       title="No operating model yet"
-      hint="Published business areas will form the client’s landscape."
+      hint="Supported object kinds will form the client’s landscape."
     />
 
     <div v-else-if="graphReady" class="model-graph">
@@ -155,7 +152,7 @@ function shortLabel(value: string, limit = 25) {
       >
         <title id="model-graph-title">Connected banking operating model</title>
         <desc id="model-graph-description">
-          Configured business areas connected by their active typed relationships.
+          Configured object kinds connected by their active typed relationships.
         </desc>
         <defs>
           <marker
@@ -210,7 +207,7 @@ function shortLabel(value: string, limit = 25) {
       <ul class="sr-only">
         <li v-for="relationship in relationships" :key="`accessible-${relationship.source}-${relationship.target}`">
           {{ relationship.source }} {{ relationship.label }} {{ relationship.target }};
-          {{ relationship.count }} configured {{ relationship.count === 1 ? 'connection' : 'connections' }}.
+          {{ relationship.count }} configured {{ relationship.count === 1 ? 'relationship' : 'relationships' }}.
         </li>
       </ul>
     </div>
@@ -233,7 +230,7 @@ function shortLabel(value: string, limit = 25) {
       <p v-if="!relationships.length" class="model-fallback__empty">
         {{
           connectionsUnavailable
-            ? 'Connection data could not be loaded. The configured business areas remain available.'
+            ? 'Relationship data could not be loaded. The configured object kinds remain available.'
             : 'These areas do not have active object connections yet.'
         }}
       </p>
@@ -247,7 +244,7 @@ function shortLabel(value: string, limit = 25) {
     </div>
 
     <footer v-if="areas.length" class="model-boundary">
-      <span>Governed definitions and capabilities</span>
+      <span>Governed business configuration</span>
       <svg viewBox="0 0 28 12" aria-hidden="true"><path d="M1 6h24m-5-4 5 4-5 4" /></svg>
       <span>Operational records, events, and systems</span>
     </footer>

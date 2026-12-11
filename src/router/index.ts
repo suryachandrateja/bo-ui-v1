@@ -8,11 +8,17 @@ function legacyCatalogRedirect(to: RouteLocationGeneric) {
     : { name: 'landscape', query }
 }
 
+function legacyClassificationRedirect(scheme: string) {
+  return (to: RouteLocationGeneric) => ({
+    name: 'templates.classifications',
+    query: { ...to.query, scheme },
+  })
+}
+
 /**
- * The shell has four stable destinations. Business areas remain deployment
- * data, so a single parameterized landscape route presents any configured
- * model without compiling Product, Offer, or another bank-specific taxonomy
- * into the client.
+ * The shell has four stable destinations. Bank-defined object kinds remain
+ * deployment data, so a parameterized landscape route can present any model
+ * without compiling Product, Offer, or another client taxonomy into the UI.
  */
 export const router = createRouter({
   history: createWebHashHistory(),
@@ -22,9 +28,101 @@ export const router = createRouter({
       redirect: { name: 'landscape' },
     },
     {
+      path: '/data-platform',
+      name: 'data-platform',
+      component: () => import('../views/data-platform/DataPlatformView.vue'),
+    },
+    {
+      path: '/data-platform/sources/:source',
+      name: 'data-platform.source',
+      component: () => import('../views/data-platform/DataSourceView.vue'),
+      props: true,
+    },
+    {
+      path: '/data-platform/rules',
+      name: 'data-platform.rules',
+      component: () => import('../views/data-platform/RuleLibraryView.vue'),
+    },
+    {
+      path: '/data-platform/rules/new',
+      name: 'data-platform.rule.new',
+      component: () => import('../views/data-platform/RuleBuilderView.vue'),
+    },
+    {
+      path: '/data-platform/rules/:decision/edit',
+      name: 'data-platform.rule.edit',
+      component: () => import('../views/data-platform/RuleBuilderView.vue'),
+      props: true,
+    },
+    {
+      path: '/data-platform/rules/:decision/applications/new',
+      name: 'data-platform.rule.application.new',
+      component: () => import('../views/data-platform/RuleApplicationView.vue'),
+      props: true,
+    },
+    {
+      path: '/data-platform/applications/:application',
+      name: 'data-platform.rule.application',
+      component: () => import('../views/data-platform/RuleApplicationView.vue'),
+      props: true,
+    },
+    {
+      path: '/data-platform/rules/:decision',
+      name: 'data-platform.rule',
+      component: () => import('../views/data-platform/RuleDetailView.vue'),
+      props: true,
+    },
+    {
+      path: '/data-platform/decisions/:decision',
+      redirect: (to) => ({ name: 'data-platform.rule', params: { decision: to.params.decision } }),
+    },
+    {
+      path: '/data-platform/outputs/:product',
+      name: 'data-platform.product',
+      component: () => import('../views/data-platform/DataProductView.vue'),
+      props: true,
+    },
+    {
+      path: '/ask',
+      name: 'investigations.ask',
+      component: () => import('../views/InvestigationView.vue'),
+    },
+    {
+      path: '/investigations/:runId',
+      name: 'investigations.detail',
+      component: () => import('../views/InvestigationView.vue'),
+      props: true,
+    },
+    {
       path: '/landscape',
       name: 'landscape',
       component: () => import('../views/LandscapeView.vue'),
+    },
+    {
+      path: '/landscape/business-objects',
+      name: 'landscape.objects',
+      component: () => import('../views/LandscapeView.vue'),
+    },
+    {
+      path: '/landscape/audiences',
+      name: 'landscape.audiences',
+      redirect: legacyClassificationRedirect('AUDIENCE'),
+    },
+    {
+      path: '/landscape/business-capabilities',
+      name: 'landscape.capabilities',
+      redirect: legacyClassificationRedirect('BUSINESS_CAPABILITY'),
+    },
+    {
+      path: '/landscape/change-sets',
+      name: 'landscape.change-sets',
+      component: () => import('../views/library/ChangeSetsView.vue'),
+    },
+    {
+      path: '/landscape/change-sets/:changeSetId',
+      name: 'landscape.change-sets.detail',
+      component: () => import('../views/library/ChangeSetDetailView.vue'),
+      props: true,
     },
     {
       path: '/landscape/:kind',
@@ -39,25 +137,27 @@ export const router = createRouter({
     {
       path: '/library/business-objects',
       name: 'library.objects',
-      redirect: legacyCatalogRedirect,
+      redirect: { name: 'landscape.objects' },
     },
     {
       path: '/library/connections',
       name: 'library.connections',
-      component: () => import('../views/library/ConnectionsView.vue'),
+      redirect: { name: 'landscape.objects' },
     },
     {
       path: '/changes',
       alias: '/library/change-sets',
       name: 'library.change-sets',
-      component: () => import('../views/library/ChangeSetsView.vue'),
+      redirect: { name: 'landscape.change-sets' },
     },
     {
       path: '/changes/:changeSetId',
       alias: '/library/change-sets/:changeSetId',
       name: 'library.change-sets.detail',
-      component: () => import('../views/library/ChangeSetDetailView.vue'),
-      props: true,
+      redirect: (to) => ({
+        name: 'landscape.change-sets.detail',
+        params: { changeSetId: to.params.changeSetId },
+      }),
     },
     {
       path: '/administration',
@@ -78,6 +178,22 @@ export const router = createRouter({
       component: () => import('../views/library/IdentityDetailView.vue'),
       props: true,
     },
+    {
+      path: '/administration/object-kinds',
+      name: 'administration.object-kinds',
+      component: () => import('../views/settings/CollectionsSettingsView.vue'),
+    },
+    {
+      path: '/administration/object-kinds/new',
+      name: 'administration.object-kinds.new',
+      component: () => import('../views/settings/CollectionCreateView.vue'),
+    },
+    {
+      path: '/administration/system',
+      name: 'administration.system',
+      redirect: { name: 'library.identities' },
+    },
+    { path: '/administration/ledger-features', redirect: { name: 'library.identities' } },
     { path: '/library/users', redirect: { name: 'library.identities' } },
     { path: '/catalog', redirect: legacyCatalogRedirect },
     {
@@ -101,32 +217,42 @@ export const router = createRouter({
         {
           path: 'capabilities',
           name: 'object.capabilities',
-          component: () => import('../views/object/CapabilitiesTab.vue'),
-          props: true,
+          redirect: (to) => ({ name: 'object.content', params: to.params }),
         },
         {
           path: 'contract',
           name: 'object.contract',
-          component: () => import('../views/object/ContractTab.vue'),
-          props: true,
+          redirect: (to) => ({ name: 'object.content', params: to.params }),
         },
         {
-          path: 'content',
+          path: 'configuration',
           name: 'object.content',
           component: () => import('../views/object/ContentTab.vue'),
           props: true,
         },
         {
-          path: 'relationships',
+          path: 'connections',
           name: 'object.relationships',
           component: () => import('../views/object/RelationshipsTab.vue'),
           props: true,
         },
         {
-          path: 'history',
+          path: 'changes',
           name: 'object.history',
           component: () => import('../views/object/HistoryTab.vue'),
           props: true,
+        },
+        {
+          path: 'content',
+          redirect: (to) => ({ name: 'object.content', params: to.params }),
+        },
+        {
+          path: 'relationships',
+          redirect: (to) => ({ name: 'object.relationships', params: to.params }),
+        },
+        {
+          path: 'history',
+          redirect: (to) => ({ name: 'object.history', params: to.params }),
         },
       ],
     },
@@ -137,8 +263,8 @@ export const router = createRouter({
       component: () => import('../views/TemplatesHomeView.vue'),
     },
     {
-      path: '/design/business-objects',
-      alias: '/templates/business-objects',
+      path: '/design/object-types',
+      alias: ['/templates/business-objects', '/design/business-objects'],
       name: 'templates.objects',
       component: () => import('../views/settings/TemplatesSettingsView.vue'),
     },
@@ -146,38 +272,85 @@ export const router = createRouter({
       path: '/design/collections',
       alias: '/templates/collections',
       name: 'templates.collections',
-      component: () => import('../views/settings/CollectionsSettingsView.vue'),
+      redirect: { name: 'administration.object-kinds' },
     },
     {
       path: '/design/collections/new',
       alias: '/templates/collections/new',
       name: 'templates.collections.new',
-      component: () => import('../views/settings/CollectionCreateView.vue'),
+      redirect: { name: 'administration.object-kinds.new' },
     },
     {
-      path: '/design/business-objects/new',
-      alias: '/templates/business-objects/new',
+      path: '/design/object-types/new',
+      alias: ['/templates/business-objects/new', '/design/business-objects/new'],
       name: 'templates.objects.new',
       component: () => import('../views/settings/ObjectTemplateCreateView.vue'),
     },
     {
-      path: '/design/connections',
-      alias: '/templates/connections',
+      path: '/design/object-types/:objectKind/:objectType',
+      name: 'templates.objects.detail',
+      component: () => import('../views/settings/ObjectTypeDetailView.vue'),
+      props: true,
+    },
+    {
+      path: '/design/relationship-definitions',
+      alias: ['/templates/connections', '/design/connections'],
       name: 'templates.connections',
       component: () => import('../views/settings/ConnectionsSettingsView.vue'),
     },
     {
-      path: '/design/connections/new',
-      alias: '/templates/connections/new',
+      path: '/design/relationship-definitions/new',
+      alias: ['/templates/connections/new', '/design/connections/new'],
       name: 'templates.connections.new',
       component: () => import('../views/settings/ConnectionTemplateCreateView.vue'),
     },
+    {
+      path: '/design/relationship-definitions/:linkDefinition',
+      name: 'templates.connections.detail',
+      component: () => import('../views/settings/RelationshipDefinitionDetailView.vue'),
+      props: true,
+    },
+    {
+      path: '/design/audiences',
+      name: 'templates.audiences',
+      redirect: legacyClassificationRedirect('AUDIENCE'),
+    },
+    {
+      path: '/design/governance/business-classifications',
+      name: 'templates.classifications',
+      component: () => import('../views/settings/BusinessClassificationsView.vue'),
+    },
+    {
+      path: '/design/governance/views',
+      name: 'templates.views',
+      component: () => import('../views/settings/LensesSettingsView.vue'),
+    },
+    {
+      path: '/design/governance/lenses',
+      name: 'templates.lenses',
+      redirect: { name: 'templates.views' },
+    },
+    { path: '/design/lenses', redirect: { name: 'templates.views' } },
+    {
+      path: '/design/capabilities',
+      name: 'templates.capabilities',
+      redirect: legacyClassificationRedirect('BUSINESS_CAPABILITY'),
+    },
+    {
+      path: '/design/governance/metadata-policies',
+      name: 'templates.metadata-policies',
+      component: () => import('../views/settings/MetadataPoliciesSettingsView.vue'),
+    },
+    { path: '/design/governance-policies', redirect: { name: 'templates.metadata-policies' } },
+    { path: '/design/metadata-policies', redirect: { name: 'templates.metadata-policies' } },
     { path: '/settings', redirect: { name: 'templates' } },
-    { path: '/settings/collections', redirect: { name: 'templates.collections' } },
+    { path: '/settings/collections', redirect: { name: 'administration.object-kinds' } },
     { path: '/settings/templates', redirect: { name: 'templates.objects' } },
     { path: '/settings/connections', redirect: { name: 'templates.connections' } },
     { path: '/model', redirect: { name: 'templates' } },
     { path: '/:pathMatch(.*)*', redirect: { name: 'landscape' } },
   ],
-  scrollBehavior: () => ({ top: 0 }),
+  scrollBehavior: (to) => (
+    to.hash ? { el: to.hash, top: window.innerWidth <= 1050 ? 116 : 76 } : { top: 0 }
+  ),
 })

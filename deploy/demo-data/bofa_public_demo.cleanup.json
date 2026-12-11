@@ -1,0 +1,182 @@
+{
+  "dataset_id": "BOFA_PUBLIC_DEMO_2026",
+  "dataset_version": 1,
+  "observed_on": "2026-10-29",
+  "applied_at_utc": "2026-10-30T08:55:04Z",
+  "destructive": false,
+  "source_file": "/opt/ledger/bofa_public_demo.py",
+  "source_sha256": "b23a43c8e2bf19b7386ddccbef18a7488be70b484908561926369ab8e97d97ff",
+  "site": "ledger.local",
+  "backup": {
+    "site_config": "/home/frappe/frappe-bench/sites/ledger.local/private/backups/20261030_085504-ledger_local-site_config_backup.json",
+    "database": "/home/frappe/frappe-bench/sites/ledger.local/private/backups/20261030_085504-ledger_local-database.sql.gz"
+  },
+  "verification": {
+    "audit_ok": true,
+    "second_ensure_mutation_count": 0,
+    "object_types": 5,
+    "published_fields": 247,
+    "draft_only_fields": 5,
+    "objects": 6,
+    "classification_values": 9,
+    "relationship_definitions": 7,
+    "connections": 7,
+    "lenses": 1
+  },
+  "object_types": [
+    {
+      "code": "BOFA_PUBLIC_DEMO_CONSUMER_CREDIT_CARD",
+      "kind": "Product",
+      "published_revision": "3b0u84v8ug",
+      "draft_revision": null,
+      "generated_doctype": "BankProductBOFAPUBLICDEMOCONSUMA5B052"
+    },
+    {
+      "code": "BOFA_PUBLIC_DEMO_CARD_ACQUISITION_OFFER",
+      "kind": "Offer",
+      "published_revision": "3ctr9v2abe",
+      "draft_revision": null,
+      "generated_doctype": "BankOfferBOFAPUBLICDEMOCARDAC82027C"
+    },
+    {
+      "code": "BOFA_PUBLIC_DEMO_CARD_PRICING_SCHEDULE",
+      "kind": "Pricing",
+      "published_revision": "3e7v85t3j8",
+      "draft_revision": "3itbc3d6nj",
+      "generated_doctype": "BankPricingBOFAPUBLICDEMOCARDPR762F44"
+    },
+    {
+      "code": "BOFA_PUBLIC_DEMO_RELATIONSHIP_REWARDS_PROGRAM",
+      "kind": "Program",
+      "published_revision": "3f2odkao4i",
+      "draft_revision": null,
+      "generated_doctype": "BankProgramBOFAPUBLICDEMORELATIE567B0"
+    },
+    {
+      "code": "BOFA_PUBLIC_DEMO_CREDIT_CARD_DISCLOSURE",
+      "kind": "Disclosure",
+      "published_revision": "3gml92epq8",
+      "draft_revision": null,
+      "generated_doctype": "BankDisclosureBOFAPUBLICDEMOCREDIT1360F4"
+    }
+  ],
+  "objects": [
+    {
+      "key": "product",
+      "display_name": "Bank of America® Customized Cash Rewards Credit Card",
+      "node": "3hfo6timb8",
+      "content_revision": "3hgs9fdqm1",
+      "type_revision": "3b0u84v8ug"
+    },
+    {
+      "key": "offer",
+      "display_name": "Customized Cash Rewards online acquisition offer — observed 2026-10-29",
+      "node": "3hjurp6r2h",
+      "content_revision": "3hkcr3h0c2",
+      "type_revision": "3ctr9v2abe"
+    },
+    {
+      "key": "pricing",
+      "display_name": "Customized Cash Rewards rates and fees — observed 2026-10-29",
+      "node": "3hmr1ln6h8",
+      "content_revision": "3hmb552d5c",
+      "type_revision": "3e7v85t3j8"
+    },
+    {
+      "key": "bofa_rewards",
+      "display_name": "BofA Rewards™",
+      "node": "3hpabrk0l4",
+      "content_revision": "3hq84lta50",
+      "type_revision": "3f2odkao4i"
+    },
+    {
+      "key": "preferred_rewards",
+      "display_name": "Preferred Rewards®",
+      "node": "3hs7omh9it",
+      "content_revision": "3hsl70uk56",
+      "type_revision": "3f2odkao4i"
+    },
+    {
+      "key": "disclosure",
+      "display_name": "Customized Cash Rewards public disclosure package — observed 2026-10-29",
+      "node": "3hukgr19l4",
+      "content_revision": "3hvn3fpfnp",
+      "type_revision": "3gml92epq8"
+    }
+  ],
+  "classification_value_codes": [
+    "BOFA_PUBLIC_DEMO_AUD_CONSUMER_CARD_PROSPECT",
+    "BOFA_PUBLIC_DEMO_AUD_CONSUMER_CARDHOLDER",
+    "BOFA_PUBLIC_DEMO_AUD_RELATIONSHIP_BANKING_CLIENT",
+    "BOFA_PUBLIC_DEMO_AUD_ELIGIBLE_CHECKING_CLIENT",
+    "BOFA_PUBLIC_DEMO_CAP_CARD_PRODUCT_MANAGEMENT",
+    "BOFA_PUBLIC_DEMO_CAP_CARD_ACQUISITION_MARKETING",
+    "BOFA_PUBLIC_DEMO_CAP_CONSUMER_CARD_PRICING",
+    "BOFA_PUBLIC_DEMO_CAP_LOYALTY_REWARDS",
+    "BOFA_PUBLIC_DEMO_CAP_DISCLOSURE_MANAGEMENT"
+  ],
+  "relationship_definitions": [
+    {
+      "code": "BofaPublicDemoOfferPromotesProduct",
+      "published_revision": "3i16f1f429",
+      "generated_doctype": "BankLinkBofaPublicDemoOfferPromotesP44D55A"
+    },
+    {
+      "code": "BofaPublicDemoProductPricedBy",
+      "published_revision": "3i5m21e740",
+      "generated_doctype": "BankLinkBofaPublicDemoProductPricedBD16E10"
+    },
+    {
+      "code": "BofaPublicDemoProductParticipatesInProgram",
+      "published_revision": "3i8jlh0lr7",
+      "generated_doctype": "BankLinkBofaPublicDemoProductPartici35A31C"
+    },
+    {
+      "code": "BofaPublicDemoDisclosureDisclosesProduct",
+      "published_revision": "3ibk14ljtr",
+      "generated_doctype": "BankLinkBofaPublicDemoDisclosureDiscFA9F5C"
+    },
+    {
+      "code": "BofaPublicDemoDisclosureSubstantiatesOffer",
+      "published_revision": "3iecdkipcc",
+      "generated_doctype": "BankLinkBofaPublicDemoDisclosureSubsFD824F"
+    },
+    {
+      "code": "BofaPublicDemoDisclosureStatesPricing",
+      "published_revision": "3ihgrg94ik",
+      "generated_doctype": "BankLinkBofaPublicDemoDisclosureStatF8A616"
+    },
+    {
+      "code": "BofaPublicDemoProgramSupersededBy",
+      "published_revision": "3ikjhee4tl",
+      "generated_doctype": "BankLinkBofaPublicDemoProgramSuperse32AED3"
+    }
+  ],
+  "relationship_edges": [
+    "3ioot26862",
+    "3ipmsgsii1",
+    "3ipbt1ohfu",
+    "3iq8aeq68h",
+    "3irsfka1qi",
+    "3irr5gua9b",
+    "3isa8u686n"
+  ],
+  "audience_lens": "3it1gorre1",
+  "program_references": [
+    "BOFA_PUBLIC_DEMO_LOYALTY",
+    "BOFA_PUBLIC_DEMO_CONSUMER_BANK"
+  ],
+  "object_kind": "Disclosure",
+  "cleanup_order": [
+    "relationship_edges",
+    "audience_lens",
+    "classification_assignments_and_object_revisions",
+    "named_objects",
+    "relationship_definitions_and_generated_schemas",
+    "object_types_and_generated_schemas",
+    "unused_classification_values",
+    "unused_program_references",
+    "Disclosure Object Kind only if this fixture created it and no other records use it"
+  ],
+  "cleanup_guard": "Separate approval is required. Re-check manifest membership and source_dataset_id before deleting anything."
+}
